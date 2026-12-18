@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>stackview - __CELL__</title>
+<style>
+ :root{--bg:#f4f4f2;--panel:#ffffffee;--line:#d0d0cc;--muted:#777}
+ body{margin:0;font:13px system-ui,-apple-system,sans-serif;background:var(--bg);color:#222;overflow:hidden}
+ canvas{display:block;width:100vw;height:100vh;cursor:grab} canvas.measure{cursor:crosshair}
+ .panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 10px #0001}
+ #ui{top:10px;left:10px;width:250px;max-height:calc(100vh - 22px);overflow:auto;user-select:none}
+ #ui header{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+ #ui header b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ details{border-bottom:1px solid var(--line);padding:6px 10px} summary{cursor:pointer;font-weight:600;padding:2px 0}
+ .row{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:1px 0}
+ .row label{flex:1;display:flex;align-items:center;gap:5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis}
+ .sw{display:inline-block;width:11px;height:11px;border:1px solid #0004;flex:none}
+ .box{width:11px;height:9px;border:2px dashed;flex:none}
+ .gds,.cnt{color:var(--muted);font-size:11px}
+ .btns{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 6px}
+ button{font:inherit;font-size:12px;padding:2px 8px;border:1px solid #bbb;border-radius:4px;background:#fafafa;cursor:pointer}
+ button:hover{background:#eee} button.on{background:#ffe9a8;border-color:#d9a400}
+ .slider{display:grid;grid-template-columns:62px 1fr 36px;align-items:center;gap:6px;padding:2px 0}
+ .slider input{width:100%} .val{color:var(--muted);text-align:right;font-size:11px}
+ select,input[type=search]{font:inherit;font-size:12px} input[type=search]{width:100%;box-sizing:border-box;margin:2px 0 4px}
+ #netlist{max-height:180px;overflow:auto} .net{cursor:pointer;padding:1px 4px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .net:hover{background:#eee} .net.sel{background:#ffe9a8}
+ #help{color:var(--muted);font-size:11px;line-height:1.5;padding:6px 10px}
+ #show{position:absolute;top:10px;left:10px;display:none;font-size:16px;padding:4px 10px}
+ #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+ .lbl{position:absolute;transform:translate(-50%,-100%);font-size:11px;font-weight:600;padding:1px 5px;border-radius:3px;background:#ffffffd9;border:1px solid;white-space:nowrap}
+ .pin{position:absolute;transform:translate(-50%,-100%);font-size:11px;font-weight:700;padding:1px 6px;border-radius:9px;
+      background:#1d1d1d;color:#fff;white-space:nowrap;pointer-events:auto;cursor:pointer}
+ .pin:after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-4px;border:4px solid transparent;border-top-color:#1d1d1d;border-bottom:0}
+ .pin.sel{background:#d98a00}
+ .ruler{position:absolute;transform:translate(-50%,-120%);font-size:12px;font-weight:600;padding:2px 6px;border-radius:4px;background:#222;color:#fff;white-space:nowrap}
+ #pick{top:10px;right:10px;width:270px;padding:8px 10px;display:none;font-size:12px}
+ #pick h4{margin:0 0 4px;font-size:13px;display:flex;justify-content:space-between} #pick table{border-collapse:collapse;width:100%}
+ #pick td{padding:1px 0;vertical-align:top} #pick td:first-child{color:var(--muted);width:72px}
+ #info{position:absolute;right:10px;bottom:8px;color:var(--muted);font-size:11px;text-align:right}
+ #mode{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#222;color:#fff;padding:4px 10px;border-radius:4px;font-size:12px;display:none}
+</style></head><body>
+<canvas id="c"></canvas><div id="labels"></div><div id="mode"></div>
+<button id="show" title="show panel (H)">&#9776;</button>
+<div id="ui" class="panel">
+ <header><b>__CELL__</b><button id="hidep" title="hide panel (H)">&times;</button></header>
+ <details open><summary>Layers</summary>
+  <div class="btns"><button id="lall">show all</button><button id="lnone">hide all</button></div>
+  <div id="layers"></div></details>
+ <details open id="cellsec"><summary>Sub-cells</summary>
+  <div class="btns"><button id="call">show all</button><button id="cnone">hide all</button></div>
+  <div id="cells"></div></details>
+ <details id="netsec"><summary>Nets <span class="cnt" id="netcount"></span></summary>
+  <input type="search" id="netq" placeholder="search net or pin name">
+  <div class="row"><label><input type="checkbox" id="allnets"> also unnamed nets</label></div>
+  <div id="netlist"></div>
+  <div class="btns"><button id="netclr">clear highlight</button></div></details>
+ <details open><summary>View</summary>
+  <div class="slider"><span>z stretch</span><input type="range" id="zs" min="1" max="10" step="0.5" value="1"><span class="val" id="zsv">1&times;</span></div>
+  <div class="slider"><span>explode</span><input type="range" id="ex" min="0" max="1" step="0.02" value="0"><span class="val" id="exv">0</span></div>
+  <div class="slider"><span>cut</span><select id="cut"><option value="">off</option><option value="x">along x</option><option value="y">along y</option></select><span></span></div>
+  <div class="slider"><span>cut at</span><input type="range" id="cp" min="0" max="1" step="0.005" value="0.5"><span class="val" id="cpv"></span></div>
+  <div class="row"><label><input type="checkbox" id="flip"> keep the other side</label></div>
+  <div class="row"><label><input type="checkbox" id="ed" checked> outlines</label><label><input type="checkbox" id="lb" checked> cell names</label></div>
+  <div class="row"><label><input type="checkbox" id="pn" checked> net labels (top-level text)</label></div>
+  <div class="btns"><button id="top">top</button><button id="iso">3D</button><button id="side">side</button><button id="meas">measure</button><button id="png">save PNG</button></div>
+ </details>
+ <div id="help">click: identify a shape and light up its net &middot; Esc: clear<br>
+ drag: rotate &middot; shift/right-drag: pan &middot; wheel: zoom<br>
+ keys: H panel &middot; T top &middot; I 3D &middot; F side &middot; R reset &middot; X cut &middot; M measure &middot; S save PNG<br>
+ units &micro;m &middot; heights from the stack file &middot; nets are geometric (not LVS)</div>
+</div>
+<div id="pick" class="panel"></div>
+<div id="info"></div>
+<script>
+"use strict";
+const D = JSON.parse(atob("__DATA__"));
+const $ = id => document.getElementById(id);
+const cv = $('c'), gl = cv.getContext('webgl', {antialias:true, preserveDrawingBuffer:true});
+if (!gl) document.body.innerHTML = '<p style="padding:20px">This browser has no WebGL.</p>';
+function sh(type, src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s;}
+function prog(vs, fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);return p;}
+const CUT = `uniform vec3 CN;uniform float CD;uniform float CO;`;
+const VS = `attribute vec3 p;attribute vec3 n;attribute float g;attribute float m;uniform mat4 M;uniform vec3 S;uniform float O;
+ varying vec3 w;varying float l;varying float vg;varying float vm;
+ void main(){vec3 q=p*S;q.z+=O;w=q;vg=g;vm=m;gl_Position=M*vec4(q,1.);vec3 nn=normalize(n/S);
+ l=.45+.35*max(dot(nn,normalize(vec3(-.4,-.7,1.))),0.)+.2*max(dot(nn,normalize(vec3(.6,.3,.4))),0.);}`;
+// main shading: selected net bright, others faded; picked prism tinted
+const P = prog(VS, `precision highp float;uniform vec4 C;uniform float SEL;uniform float PSEL;varying vec3 w;varying float l;varying float vg;varying float vm;${CUT}
+ void main(){if(CO>.5&&dot(w,CN)>CD)discard; vec3 c=C.rgb*(gl_FrontFacing?l:.55); float a=C.a;
+  if(SEL>-.5){ if(abs(vm-SEL)<.5){c=mix(c,vec3(1.,.82,.1),.45)*1.15;a=1.;} else {c=mix(c,vec3(.957,.957,.949),.78);} }
+  if(PSEL>-.5&&abs(vg-PSEL)<.5) c=mix(c,vec3(1.,.4,.0),.5);
+  gl_FragColor=vec4(c,a);}`);
+// picking: encode prism id + 1 as a colour
+const K = prog(VS, `precision highp float;varying vec3 w;varying float vg;${CUT}
+ void main(){if(CO>.5&&dot(w,CN)>CD)discard; float i=vg+1.; float r=mod(i,256.); float g=mod(floor(i/256.),256.); float b=floor(i/65536.);
+  gl_FragColor=vec4(r/255.,g/255.,b/255.,1.);}`);
+const E = prog(`attribute vec3 p;uniform mat4 M;uniform vec3 S;uniform float O;varying vec3 w;
+ void main(){vec3 q=p*S;q.z+=O;w=q;gl_Position=M*vec4(q,1.);gl_Position.z-=.0005*gl_Position.w;}`,
+ `precision highp float;uniform vec4 C;varying vec3 w;${CUT}void main(){if(CO>.5&&dot(w,CN)>CD)discard;gl_FragColor=C;}`);
+function buf(a,T){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new T(a),gl.STATIC_DRAW);return b;}
+const hex = h => [1,3,5].map(i=>parseInt(h.substr(i,2),16)/255);
+const NETS = D.nets || [];
+let lo=[1e9,1e9,1e9], hi=[-1e9,-1e9,-1e9];
+const PRISMS = [];                 // global prism id -> {li, start, count, net}
+const L = D.layers.map((l,idx) => {
+  const v=l.v, f=l.f, pos=[], nor=[], gid=[], net=[], ed=[];
+  const pc=l.pc||[], pn=l.pn||[]; const vp=new Int32Array(v.length/3); let s=0;
+  const base=PRISMS.length;
+  pc.forEach((c,k)=>{ for(let j=0;j<c;j++) vp[s+j]=k; PRISMS.push({li:idx,start:s,count:c,net:pn[k]??-1}); s+=c; });
+  for (let t=0;t<f.length;t+=3){
+    const a=f[t]*3,b=f[t+1]*3,c=f[t+2]*3;
+    const u=[v[b]-v[a],v[b+1]-v[a+1],v[b+2]-v[a+2]], q=[v[c]-v[a],v[c+1]-v[a+1],v[c+2]-v[a+2]];
+    const n=[u[1]*q[2]-u[2]*q[1],u[2]*q[0]-u[0]*q[2],u[0]*q[1]-u[1]*q[0]];
+    const k=vp[f[t]];
+    for (const x of [a,b,c]){pos.push(v[x],v[x+1],v[x+2]);nor.push(...n);gid.push(base+k);net.push(pn[k]??-1);}
+  }
+  for (const i of l.e) ed.push(v[i*3],v[i*3+1],v[i*3+2]);
+  for (let i=0;i<v.length;i+=3) for (let k=0;k<3;k++){lo[k]=Math.min(lo[k],v[i+k]);hi[k]=Math.max(hi[k],v[i+k]);}
+  return {name:l.name, gds:l.gds, col:hex(l.color), a:l.opacity, n:pos.length/3, ne:ed.length/3, idx, v,
+          P:buf(pos,Float32Array), N:buf(nor,Float32Array), G:buf(gid,Float32Array), Mn:buf(net,Float32Array), E:buf(ed,Float32Array), on:true};
+});
+const ctr=[0,1,2].map(k=>(lo[k]+hi[k])/2), R=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]);
+const STEP = R*0.05;
+// start far enough back that the model fits the free area beside the panel, whatever the window shape
+let az=-0.6, el=0.6, dist=1.6*R, tgt=ctr.slice(), zs=1, ex=0, edges=true, labelsOn=true;
+function fitDist(){   // back the camera off until all 8 corners of the model are inside the free area
+  resize(); const ui=$('ui'), left = ui.style.display==='none' ? -0.95 : -1+2*(ui.offsetWidth+20)/innerWidth + 0.05;
+  const keep=dist; dist=0.5*R;
+  for (let k=0;k<60;k++){ const {M}=mvp(); let ok=true;
+    for (const x of [lo[0],hi[0]]) for (const y of [lo[1],hi[1]]) for (const z of [lo[2],hi[2]]){
+      const o=tx(M,[x,y,z*zs,1]); if(o[3]<=0){ok=false;break;} const X=o[0]/o[3], Y=o[1]/o[3];
+      if (X<left||X>0.95||Y<-0.9||Y>0.85){ok=false;} }
+    if (ok) break; dist*=1.08; }
+  const d=dist; dist=keep; return d; }
+let cutAx='', cutAt=0.5, cutFlip=false, selNet=-1, selPrism=-1, measuring=false, ruler=[];
+// (fitDist needs mvp/tx, defined below; it runs at the end of the script)
+const zLabel = () => D.ztop*zs + ex*STEP*L.length + R*0.03;
+
+// ---------- sub-cells
+// a prefix every master shares (e.g. "sky130_fd_sc_hd__") is left out of the labels
+const PFX = (() => { const n=(D.cells||[]).map(c=>c.name); if(n.length<2) return '';
+  let p=n[0]; for(const x of n) while(!x.startsWith(p)) p=p.slice(0,-1);
+  const i=p.lastIndexOf('__'), cut=i>=0?i+2:0; return cut>0&&n.every(x=>x.length>cut) ? p.slice(0,cut) : ''; })();
+const short = name => PFX ? name.slice(PFX.length) : name;
+const CELLS = (D.cells||[]).map(c => {
+  const seg=[];
+  for (const [x0,y0,x1,y1] of c.boxes) seg.push(x0,y0,0,x1,y0,0, x1,y0,0,x1,y1,0, x1,y1,0,x0,y1,0, x0,y1,0,x0,y0,0);
+  const ids = c.ids || c.boxes.map((_,i)=>i+1);
+  const els = c.boxes.map((b,i) => {const d=document.createElement('div'); d.className='lbl';
+    d.textContent = short(c.name) + (c.count>1 ? ' #'+ids[i] : ''); d.style.color=c.color; d.style.borderColor=c.color;
+    $('labels').appendChild(d); return d;});
+  return {...c, ids, col:hex(c.color), on:!c.hidden, B:buf(seg,Float32Array), ne:seg.length/3, els};
+});
+if (!CELLS.length) $('cellsec').style.display='none';
+// top-level text labels (net / port names) as tags; a click lights up that net
+let pinsOn=true;
+const PINS = (D.pins||[]).map(([t,x,y,z,layer]) => { const d=document.createElement('div'); d.className='pin'; d.textContent=t;
+  d.title=`${t} on ${layer} at (${x}, ${y})`; $('labels').appendChild(d);
+  const net=NETS.findIndex(n=>n[0]===t||n[1].includes(t));
+  d.onclick=e=>{ e.stopPropagation(); if(net>=0) selectNet(net,true); };
+  return {t,x,y,z,net,el:d,li:L.findIndex(l=>l.name===layer)}; });
+const rulerEl=document.createElement('div'); rulerEl.className='ruler'; rulerEl.style.display='none'; $('labels').appendChild(rulerEl);
+const SVGNS='http://www.w3.org/2000/svg', rsvg=document.createElementNS(SVGNS,'svg');
+rsvg.setAttribute('style','position:absolute;inset:0;width:100%;height:100%;overflow:visible'); $('labels').appendChild(rsvg);
+
+// ---------- panel
+function row(parent, html, checked, onchange){const r=document.createElement('div'); r.className='row';
+  r.innerHTML=`<label><input type="checkbox" ${checked?'checked':''}>${html}</label>`; parent.appendChild(r);
+  const cb=r.querySelector('input'); cb.onchange=()=>onchange(cb.checked); return cb;}
+for (const l of L) l.cb=row($('layers'), `<span class="sw" style="background:rgb(${l.col.map(x=>x*255|0)})"></span>${l.name} <span class="gds">${l.gds}</span>`, true, v=>{l.on=v;draw();});
+for (const c of CELLS) c.cb=row($('cells'), `<span class="box" style="border-color:${c.color}"></span><span title="${c.name}">${short(c.name)}</span> <span class="cnt">&times;${c.count}</span>`, c.on, v=>{c.on=v;draw();});
+const setAll=(arr,v)=>{for(const x of arr){x.on=v;x.cb.checked=v;} draw();};
+$('lall').onclick=()=>setAll(L,true); $('lnone').onclick=()=>setAll(L,false);
+$('call').onclick=()=>setAll(CELLS,true); $('cnone').onclick=()=>setAll(CELLS,false);
+function panel(v){$('ui').style.display=v?'':'none'; $('show').style.display=v?'none':'block'; draw();}
+$('hidep').onclick=()=>panel(false); $('show').onclick=()=>panel(true);
+$('info').textContent = `${D.cell} · stack ${D.stack} · ${(hi[0]-lo[0]).toFixed(2)} × ${(hi[1]-lo[1]).toFixed(2)} µm`;
+// nets list
+const isNamed = i => NETS[i] && (NETS[i][1].length || !/^n\d+$/.test(NETS[i][0]));
+$('netcount').textContent = NETS.length ? `(${NETS.length}, ${NETS.filter((_,i)=>isNamed(i)).length} named)` : '';
+if (!NETS.length) $('netsec').style.display='none';
+const shortPath = t => PFX ? t.split(PFX).join('') : t;
+function listNets(){ const q=$('netq').value.trim().toLowerCase(), all=$('allnets').checked, box=$('netlist'); box.innerHTML='';
+  NETS.forEach(([name,al],i)=>{ if(!all&&!isNamed(i)) return; const hay=(name+' '+al.join(' ')).toLowerCase(); if(q&&!hay.includes(q)) return;
+    const d=document.createElement('div'); d.className='net'+(i===selNet?' sel':''); d.title=[name,...al].join('\n');
+    d.textContent=shortPath(name)+(al.length?`  (+${al.length})`:''); d.onclick=()=>selectNet(i, true); box.appendChild(d); }); }
+$('netq').oninput=listNets; $('allnets').onchange=listNets; $('netclr').onclick=()=>clearSel();
+listNets();
+
+// ---------- camera / math
+function mul(a,b){const r=new Array(16).fill(0);for(let i=0;i<4;i++)for(let j=0;j<4;j++)for(let k=0;k<4;k++)r[j*4+i]+=a[k*4+i]*b[j*4+k];return r;}
+function inv(m){const a=m,r=new Array(16);
+  const b00=a[0]*a[5]-a[1]*a[4],b01=a[0]*a[6]-a[2]*a[4],b02=a[0]*a[7]-a[3]*a[4],b03=a[1]*a[6]-a[2]*a[5],b04=a[1]*a[7]-a[3]*a[5],b05=a[2]*a[7]-a[3]*a[6],
+  b06=a[8]*a[13]-a[9]*a[12],b07=a[8]*a[14]-a[10]*a[12],b08=a[8]*a[15]-a[11]*a[12],b09=a[9]*a[14]-a[10]*a[13],b10=a[9]*a[15]-a[11]*a[13],b11=a[10]*a[15]-a[11]*a[14];
+  const d=1/(b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06);
+  r[0]=(a[5]*b11-a[6]*b10+a[7]*b09)*d;r[1]=(a[2]*b10-a[1]*b11-a[3]*b09)*d;r[2]=(a[13]*b05-a[14]*b04+a[15]*b03)*d;r[3]=(a[10]*b04-a[9]*b05-a[11]*b03)*d;
+  r[4]=(a[6]*b08-a[4]*b11-a[7]*b07)*d;r[5]=(a[0]*b11-a[2]*b08+a[3]*b07)*d;r[6]=(a[14]*b02-a[12]*b05-a[15]*b01)*d;r[7]=(a[8]*b05-a[10]*b02+a[11]*b01)*d;
+  r[8]=(a[4]*b10-a[5]*b08+a[7]*b06)*d;r[9]=(a[1]*b08-a[0]*b10-a[3]*b06)*d;r[10]=(a[12]*b04-a[13]*b02+a[15]*b00)*d;r[11]=(a[9]*b02-a[8]*b04-a[11]*b00)*d;
+  r[12]=(a[5]*b07-a[4]*b09-a[6]*b06)*d;r[13]=(a[0]*b09-a[1]*b07+a[2]*b06)*d;r[14]=(a[13]*b01-a[12]*b03-a[14]*b00)*d;r[15]=(a[8]*b03-a[9]*b01+a[10]*b00)*d;return r;}
+function tx(M,v){const o=[0,0,0,0];for(let i=0;i<4;i++)for(let k=0;k<4;k++)o[i]+=M[k*4+i]*v[k];return o;}
+function mvp(){
+  const w=cv.width,h=cv.height,asp=w/h,f=1/Math.tan(0.35),near=dist/100,far=dist*20;
+  const ui=$('ui'), sx = ui.style.display==='none' ? 0 : (ui.offsetWidth+10)/innerWidth;   // centre in the free area
+  const Pm=[f/asp,0,0,0, 0,f,0,0, -sx,0,(far+near)/(near-far),-1, 0,0,2*far*near/(near-far),0];
+  const t=[tgt[0],tgt[1],tgt[2]*zs];
+  const e=[t[0]+dist*Math.cos(el)*Math.sin(az), t[1]-dist*Math.cos(el)*Math.cos(az), t[2]+dist*Math.sin(el)];
+  let zf=[e[0]-t[0],e[1]-t[1],e[2]-t[2]]; let m=Math.hypot(...zf); zf=zf.map(x=>x/m);
+  const up=Math.abs(el)>1.55?[-Math.sin(az),Math.cos(az),0]:[0,0,1];
+  let xf=[up[1]*zf[2]-up[2]*zf[1],up[2]*zf[0]-up[0]*zf[2],up[0]*zf[1]-up[1]*zf[0]]; m=Math.hypot(...xf); xf=xf.map(x=>x/m);
+  const yf=[zf[1]*xf[2]-zf[2]*xf[1],zf[2]*xf[0]-zf[0]*xf[2],zf[0]*xf[1]-zf[1]*xf[0]];
+  const d=k=>-(k[0]*e[0]+k[1]*e[1]+k[2]*e[2]);
+  const V=[xf[0],yf[0],zf[0],0, xf[1],yf[1],zf[1],0, xf[2],yf[2],zf[2],0, d(xf),d(yf),d(zf),1];
+  return {M:mul(Pm,V), xf, yf};
+}
+function cutPlane(){ if(!cutAx) return {N:[1,0,0],D:0,on:0};
+  const k=cutAx==='x'?0:1, pos=lo[k]+cutAt*(hi[k]-lo[k]), s=cutFlip?-1:1;
+  const N=[0,0,0]; N[k]=s; $('cpv').textContent=pos.toFixed(2); return {N, D:s*pos, on:1}; }
+const ULOC = new Map();        // uniform locations, looked up once per program
+function uniforms(pr, M, O, C, cp){
+  if (!ULOC.has(pr)) ULOC.set(pr, {});
+  const cache=ULOC.get(pr), U=n=>(n in cache)?cache[n]:(cache[n]=gl.getUniformLocation(pr,n));
+  gl.uniformMatrix4fv(U('M'),false,M); gl.uniform3fv(U('S'),[1,1,zs]); gl.uniform1f(U('O'),O);
+  if (C) gl.uniform4fv(U('C'),C);
+  gl.uniform3fv(U('CN'),cp.N); gl.uniform1f(U('CD'),cp.D); gl.uniform1f(U('CO'),cp.on);
+  gl.uniform1f(U('SEL'),selNet); gl.uniform1f(U('PSEL'),selPrism);}
+function attr(pr, name, b, size){const a=gl.getAttribLocation(pr,name); if(a<0) return -1; gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,size||3,gl.FLOAT,false,0,0); return a;}
+function bindMesh(pr,l){const used=[attr(pr,'p',l.P),attr(pr,'n',l.N),attr(pr,'g',l.G,1),attr(pr,'m',l.Mn,1)]; return used;}
+function unbind(used){for(const a of used) if(a>=0) gl.disableVertexAttribArray(a);}
+function resize(){const dpr=devicePixelRatio||1; if(cv.width!==innerWidth*dpr||cv.height!==innerHeight*dpr){cv.width=innerWidth*dpr; cv.height=innerHeight*dpr;}}
+function draw(){
+  resize(); gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,cv.width,cv.height);
+  gl.clearColor(.957,.957,.949,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  const {M}=mvp(), cp=cutPlane();
+  const pass=(opaque)=>{ for (const l of L){ if(!l.on||(l.a>=1)!==opaque) continue; const O=ex*STEP*l.idx;
+    gl.useProgram(P); gl.depthMask(opaque); uniforms(P,M,O,[...l.col,l.a],cp);
+    const u=bindMesh(P,l); gl.drawArrays(gl.TRIANGLES,0,l.n); unbind(u);
+    if (edges){ gl.useProgram(E); uniforms(E,M,O,[0,0,0,(l.a<1||selNet>=0)?.12:.35],cp); const a=attr(E,'p',l.E); gl.drawArrays(gl.LINES,0,l.ne); unbind([a]); }
+  }};
+  pass(true); pass(false); gl.depthMask(true);
+  gl.useProgram(E); const zl=zLabel(), off={N:[1,0,0],D:0,on:0};
+  for (const c of CELLS){ if(!c.on||!labelsOn) continue; uniforms(E,M,zl,[...c.col,.95],off); const a=attr(E,'p',c.B); gl.drawArrays(gl.LINES,0,c.ne); unbind([a]); }
+  placeLabels(M, zl);
+}
+function project(M,x,y,z){const o=tx(M,[x,y,z,1]); if(o[3]<=0) return null; return [(o[0]/o[3]*.5+.5)*innerWidth,(1-(o[1]/o[3]*.5+.5))*innerHeight];}
+function placeLabels(M, zl){
+  const cp=cutPlane();
+  for (const c of CELLS) c.boxes.forEach(([x0,y0,x1,y1],i) => { const el=c.els[i];
+    const cutAway = cp.on && Math.min(cp.N[0]*x0+cp.N[1]*y0, cp.N[0]*x1+cp.N[1]*y1) > cp.D;
+    const s = (c.on&&labelsOn&&!cutAway) ? project(M,(x0+x1)/2,y1,zl) : null;
+    if (!s){ el.style.display='none'; return; } el.style.display=''; el.style.left=s[0]+'px'; el.style.top=s[1]+'px'; });
+  const sp=ruler.map(r=>project(M,...r.w)).filter(Boolean);
+  rsvg.innerHTML = sp.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4" fill="#ff6a00" stroke="#222"/>`).join('')
+    + (sp.length===2?`<line x1="${sp[0][0]}" y1="${sp[0][1]}" x2="${sp[1][0]}" y2="${sp[1][1]}" stroke="#222" stroke-width="2.5" stroke-dasharray="6 3"/>`:'');
+  for (const p of PINS){ const l=L[p.li]; const vis=pinsOn&&(!l||l.on)&&!(cp.on&&cp.N[0]*p.x+cp.N[1]*p.y>cp.D);
+    const s = vis ? project(M,p.x,p.y,p.z*zs+(p.li>=0?ex*STEP*p.li:0)) : null;
+    if(!s){p.el.style.display='none';continue;} p.el.style.display=''; p.el.style.left=s[0]+'px'; p.el.style.top=s[1]+'px';
+    p.el.classList.toggle('sel', p.net>=0&&p.net===selNet); }
+  if (ruler.length===2){ const a=ruler[0].w,b=ruler[1].w, s=project(M,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2);
+    if(s){rulerEl.style.display='';rulerEl.style.left=s[0]+'px';rulerEl.style.top=s[1]+'px';} else rulerEl.style.display='none'; }
+  else rulerEl.style.display='none';
+}
+
+// ---------- picking (render prism ids to an offscreen buffer, read one pixel)
+let FB=null, FBt=null, FBd=null, FBw=0, FBh=0;
+function pickAt(px,py){
+  resize(); const w=cv.width,h=cv.height;
+  if(!FB||FBw!==w||FBh!==h){ FB=gl.createFramebuffer(); FBt=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,FBt);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+    FBd=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER,FBd); gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,FB); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,FBt,0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,FBd); FBw=w; FBh=h; }
+  const dpr=devicePixelRatio||1, X=Math.round(px*dpr), Y=Math.round(h-py*dpr);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,FB); gl.viewport(0,0,w,h); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(X,Y,1,1);          // only the pixel under the mouse is drawn
+  gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const {M}=mvp(), cp=cutPlane(); gl.useProgram(K);
+  for (const l of L){ if(!l.on) continue; uniforms(K,M,ex*STEP*l.idx,null,cp); const u=bindMesh(K,l); gl.drawArrays(gl.TRIANGLES,0,l.n); unbind(u); }
+  const px4=new Uint8Array(4); gl.readPixels(X, Y, 1,1, gl.RGBA, gl.UNSIGNED_BYTE, px4);
+  gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.enable(gl.BLEND);
+  const id=px4[0]+px4[1]*256+px4[2]*65536-1; return id>=0&&id<PRISMS.length ? id : -1;
+}
+function prismInfo(id){ const pr=PRISMS[id], l=L[pr.li], v=l.v; let b=[1e9,1e9,1e9,-1e9,-1e9,-1e9];
+  for(let i=pr.start;i<pr.start+pr.count;i++) for(let k=0;k<3;k++){b[k]=Math.min(b[k],v[i*3+k]);b[k+3]=Math.max(b[k+3],v[i*3+k]);}
+  const cx=(b[0]+b[3])/2, cy=(b[1]+b[4])/2; let cell=null, area=1e18;
+  for (const c of CELLS) c.boxes.forEach(([x0,y0,x1,y1],i)=>{ const a=(x1-x0)*(y1-y0); if(cx>=x0&&cx<=x1&&cy>=y0&&cy<=y1&&a<area){area=a;cell=short(c.name)+(c.count>1?' #'+c.ids[i]:'');} });
+  return {pr, l, b, cell}; }
+const fmt=x=>(+x).toFixed(3);
+function showPick(id){ const box=$('pick'); if(id<0){box.style.display='none';return;}
+  const {pr,l,b,cell}=prismInfo(id), net=pr.net>=0?NETS[pr.net]:null;
+  box.innerHTML=`<h4><span>${l.name} <span class="gds">${l.gds}</span></span><button id="pclose">&times;</button></h4><table>
+   <tr><td>net</td><td>${net?`<b>${shortPath(net[0])}</b>${net[1].length?`<br><span class="gds">${net[1].slice(0,6).map(shortPath).join(', ')}${net[1].length>6?' …':''}</span>`:''}`:'<span class="gds">none (channel, well or region)</span>'}</td></tr>
+   <tr><td>sub-cell</td><td>${cell||'<span class="gds">top level</span>'}</td></tr>
+   <tr><td>size x × y</td><td>${fmt(b[3]-b[0])} × ${fmt(b[4]-b[1])} µm</td></tr>
+   <tr><td>at</td><td>(${fmt(b[0])}, ${fmt(b[1])}) … (${fmt(b[3])}, ${fmt(b[4])})</td></tr>
+   <tr><td>z</td><td>${fmt(b[2])} … ${fmt(b[5])} µm (${fmt(b[5]-b[2])} thick)</td></tr></table>`;
+  box.style.display='block'; $('pclose').onclick=()=>clearSel(); }
+function selectNet(n, fromList){ selNet=n; if(fromList) selPrism=-1;
+  if(fromList){ const box=$('pick'); const net=NETS[n]; const nshapes=PRISMS.filter(p=>p.net===n), layers=[...new Set(nshapes.map(p=>L[p.li].name))];
+    box.innerHTML=`<h4><span>net <b>${shortPath(net[0])}</b></span><button id="pclose">&times;</button></h4><table>
+     <tr><td>shapes</td><td>${nshapes.length}</td></tr><tr><td>layers</td><td>${layers.join(', ')}</td></tr>
+     ${net[1].length?`<tr><td>also</td><td class="gds">${net[1].map(shortPath).join(', ')}</td></tr>`:''}</table>`; box.style.display='block'; $('pclose').onclick=()=>clearSel(); }
+  listNets(); draw(); }
+function clearSel(){ selNet=-1; selPrism=-1; ruler=[]; $('pick').style.display='none'; listNets(); draw(); }
+
+// ---------- measuring: intersect the mouse ray with the top face of the picked shape
+function rayPoint(px,py,zw){ const {M}=mvp(), I=inv(M), x=px/innerWidth*2-1, y=1-py/innerHeight*2;
+  let a=tx(I,[x,y,-1,1]), b=tx(I,[x,y,1,1]); a=a.map(q=>q/a[3]); b=b.map(q=>q/b[3]);
+  const t=(zw-a[2])/(b[2]-a[2]); return [a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1]), zw]; }
+function measureClick(px,py){ const id=pickAt(px,py); if(id<0) return;
+  const {pr,b}=prismInfo(id), O=ex*STEP*pr.li, zw=b[5]*zs+O, w=rayPoint(px,py,zw), m=[w[0],w[1],b[5]];
+  if (ruler.length===2) ruler=[]; ruler.push({w,m});
+  if (ruler.length===2){ const [p,q]=ruler.map(r=>r.m), dx=q[0]-p[0], dy=q[1]-p[1], dz=q[2]-p[2];
+    rulerEl.textContent=`${fmt(Math.hypot(dx,dy,dz))} µm   (dx ${fmt(Math.abs(dx))}, dy ${fmt(Math.abs(dy))}, dz ${fmt(Math.abs(dz))})`; }
+  draw(); }
+function setMeasure(v){ measuring=v; $('meas').classList.toggle('on',v); cv.classList.toggle('measure',v);
+  $('mode').style.display=v?'block':'none'; $('mode').textContent='measure: click two shapes (top faces) · M or Esc to stop'; if(!v){ruler=[];draw();} }
+function savePNG(){ draw(); const o=document.createElement('canvas'); o.width=cv.width; o.height=cv.height;
+  const g=o.getContext('2d'), dpr=devicePixelRatio||1; g.drawImage(cv,0,0); g.scale(dpr,dpr); g.font='600 11px system-ui,sans-serif'; g.textAlign='center';
+  const lbl=(el,fg,bg,border)=>{ if(el.style.display==='none') return; const x=parseFloat(el.style.left), y=parseFloat(el.style.top);
+    const w=g.measureText(el.textContent).width+10; g.fillStyle=bg; g.fillRect(x-w/2,y-16,w,15); if(border){g.strokeStyle=border; g.strokeRect(x-w/2,y-16,w,15);} g.fillStyle=fg; g.fillText(el.textContent,x,y-5); };
+  const {M}=mvp(), sp=ruler.map(r=>project(M,...r.w)).filter(Boolean);
+  if (sp.length===2){ g.strokeStyle='#222'; g.lineWidth=2.5; g.setLineDash([6,3]); g.beginPath(); g.moveTo(...sp[0]); g.lineTo(...sp[1]); g.stroke(); g.setLineDash([]); }
+  for (const c of CELLS) c.els.forEach(el=>lbl(el,c.color,'#ffffffd9',c.color)); lbl(rulerEl,'#fff','#222',null);
+  for (const p of PINS) lbl(p.el,'#fff',p.el.classList.contains('sel')?'#d98a00':'#1d1d1d',null);
+  const a=document.createElement('a'); a.download=D.cell+'_3d.png'; a.href=o.toDataURL('image/png'); a.click(); }
+
+// ---------- input
+let drag=null;
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('mousedown',e=>{drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,pan:e.shiftKey||e.button===2,btn:e.button}; if(!measuring) cv.style.cursor='grabbing';});
+addEventListener('mouseup',e=>{ if(drag&&drag.btn===0&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<4&&e.target===cv){
+    if (measuring) measureClick(e.clientX,e.clientY);
+    else { const id=pickAt(e.clientX,e.clientY); selPrism=id; if(id>=0){ selectNet(PRISMS[id].net, false); showPick(id);} else clearSel(); } }
+  drag=null; if(!measuring) cv.style.cursor='grab'; });
+addEventListener('mousemove',e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag.x=e.clientX; drag.y=e.clientY;
+  if (drag.pan){ const {xf,yf}=mvp(), s=dist/innerHeight*0.75; for(let k=0;k<3;k++) tgt[k]+=(-dx*xf[k]+dy*yf[k])*s*(k==2?1/zs:1); }
+  else { az-=dx*0.008; el=Math.max(-1.57,Math.min(1.57,el+dy*0.008)); }
+  draw(); });
+cv.addEventListener('wheel',e=>{e.preventDefault(); dist*=Math.exp(e.deltaY*0.0012); draw();},{passive:false});
+const view=(a,e)=>{az=a;el=e;draw();};
+const reset=()=>{az=-0.6;el=0.6;tgt=ctr.slice();dist=fitDist();moved=false;draw();};
+$('zs').oninput=e=>{zs=+e.target.value;$('zsv').textContent=zs+'×';ruler=[];draw();};
+$('ex').oninput=e=>{ex=+e.target.value;$('exv').textContent=ex.toFixed(2);ruler=[];draw();};
+$('cut').onchange=e=>{cutAx=e.target.value;draw();};
+$('cp').oninput=e=>{cutAt=+e.target.value;draw();};
+$('flip').onchange=e=>{cutFlip=e.target.checked;draw();};
+$('ed').onchange=e=>{edges=e.target.checked;draw();};
+$('lb').onchange=e=>{labelsOn=e.target.checked;draw();};
+$('pn').onchange=e=>{pinsOn=e.target.checked;draw();};
+$('top').onclick=()=>view(0,1.5707); $('iso').onclick=()=>view(-0.6,0.6); $('side').onclick=()=>view(0,0.02);
+$('png').onclick=savePNG; $('meas').onclick=()=>setMeasure(!measuring);
+addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey) return;
+  const k=e.key.toLowerCase();
+  if(k==='escape'){ if(measuring) setMeasure(false); clearSel(); }
+  else if(k==='h') panel($('ui').style.display==='none'); else if(k==='t') view(0,1.5707); else if(k==='i') view(-0.6,0.6);
+  else if(k==='f') view(0,0.02); else if(k==='r') reset(); else if(k==='s') savePNG(); else if(k==='m') setMeasure(!measuring);
+  else if(k==='x'){ const order=['','x','y']; cutAx=order[(order.indexOf(cutAx)+1)%3]; $('cut').value=cutAx; draw(); } });
+let moved=false;   // until the user moves the camera, a window resize re-fits the model
+for (const e of ['mousedown','wheel']) cv.addEventListener(e,()=>{moved=true;});
+addEventListener('resize',()=>{ if(!moved) dist=fitDist(); draw(); }); dist=fitDist(); draw();
+// for scripted checks
+window.stackview = {pickAt, prismInfo, selectNet, clearSel, NETS, PRISMS, get ruler(){return ruler;}, measureClick, setMeasure};
+</script></body></html>

@@ -1,0 +1,44 @@
+{
+  "name": "sky130",
+  "note": "SkyWater SKY130 (open PDK, Apache-2.0). GDS layer numbers and the heights/thicknesses of diff, poly, li1 and met1-met5 are the height lines of the open-source PDK file sky130A/libs.tech/magic/sky130A-extract.tech, shifted by -0.3262 so that z = 0 is the top of diffusion (= poly bottom). Layers marked 'assumed' are not in that cross-section. For visualisation, not sign-off. Units: um.",
+  "units": "um",
+  "unknown_layers": "warn",
+  "region_margin": 0.5,
+  "layers": [
+    {"name": "NWELL",  "gds": [64, 20], "kind": "well",      "z": -1.33,  "thickness": 1.0,   "also_gds": [[64, 16]], "color": "#7bc47b", "opacity": 1.0, "assumed": "N-well depth"},
+    {"name": "DIFF",   "gds": [65, 20], "kind": "diffusion", "z": -0.12,  "thickness": 0.12,  "color": "#2e8b2e", "label_layers": [[65, 5], [65, 6]], "cut_by": ["POLY"]},
+    {"name": "TAP",    "gds": [65, 44], "kind": "diffusion", "z": -0.12,  "thickness": 0.12,  "color": "#1f6f4f", "label_layers": [[65, 5]]},
+    {"name": "POLY",   "gds": [66, 20], "kind": "poly",      "z": 0.0,    "thickness": 0.18,  "color": "#d9302c", "label_layers": [[66, 5]]},
+    {"name": "LICON",  "gds": [66, 44], "kind": "via", "land_on": ["POLY", "DIFF", "TAP"], "to": "LI1", "color": "#3a3a3a"},
+    {"name": "LI1",    "gds": [67, 20], "kind": "metal",     "z": 0.6099,   "thickness": 0.10,  "also_gds": [[67, 16]], "color": "#a05fd0", "label_layers": [[67, 5], [67, 16]]},
+    {"name": "MCON",   "gds": [67, 44], "kind": "via", "land_on": ["LI1"], "to": "MET1", "color": "#3a3a3a"},
+    {"name": "MET1",   "gds": [68, 20], "kind": "metal",     "z": 1.0499,   "thickness": 0.36,  "also_gds": [[68, 16]], "color": "#3a6fd8", "label_layers": [[68, 5], [68, 16]]},
+    {"name": "VIA",    "gds": [68, 44], "kind": "via", "land_on": ["MET1"], "to": "MET2", "color": "#4a4a4a"},
+    {"name": "MET2",   "gds": [69, 20], "kind": "metal",     "z": 1.6799,   "thickness": 0.36,  "also_gds": [[69, 16]], "color": "#d454b4", "label_layers": [[69, 5], [69, 16]]},
+    {"name": "VIA2",   "gds": [69, 44], "kind": "via", "land_on": ["MET2"], "to": "MET3", "color": "#4a4a4a"},
+    {"name": "MET3",   "gds": [70, 20], "kind": "metal",     "z": 2.4599,   "thickness": 0.845, "also_gds": [[70, 16]], "color": "#33b5b5", "label_layers": [[70, 5], [70, 16]]},
+    {"name": "VIA3",   "gds": [70, 44], "kind": "via", "land_on": ["MET3"], "to": "MET4", "color": "#4a4a4a"},
+    {"name": "MET4",   "gds": [71, 20], "kind": "metal",     "z": 3.6949,  "thickness": 0.845, "also_gds": [[71, 16]], "color": "#c8963c", "label_layers": [[71, 5], [71, 16]]},
+    {"name": "VIA4",   "gds": [71, 44], "kind": "via", "land_on": ["MET4"], "to": "MET5", "color": "#4a4a4a"},
+    {"name": "MET5",   "gds": [72, 20], "kind": "metal",     "z": 5.0449,  "thickness": 1.26,  "also_gds": [[72, 16]], "color": "#e0c050", "label_layers": [[72, 5], [72, 16]]},
+
+    {"name": "PSUB",      "kind": "region", "region": {"base": "bbox", "minus": ["NWELL"]}, "z": -1.33, "thickness": 1.0, "color": "#9c8a78", "assumed": "p-substrate beside the well"},
+    {"name": "PSUB_BULK", "kind": "region", "region": {"base": "bbox"}, "z": -3.33, "thickness": 2.0, "color": "#9c8a78", "assumed": "2 um of substrate under everything, so the well sits inside it"},
+    {"name": "SI_N",      "kind": "region", "region": {"base": ["DIFF", "TAP"], "and": ["NWELL"]}, "z": -0.33, "thickness": 0.21, "color": "#7bc47b", "assumed": "silicon under diffusion inside the N-well"},
+    {"name": "SI_P",      "kind": "region", "region": {"base": ["DIFF", "TAP"], "minus": ["NWELL"]}, "z": -0.33, "thickness": 0.21, "color": "#9c8a78", "assumed": "silicon under diffusion outside the N-well"},
+    {"name": "STI",       "kind": "region", "region": {"base": "bbox", "minus": ["DIFF", "TAP"]}, "z": -0.33, "thickness": 0.33, "color": "#cfdbe6", "assumed": "trench about 0.33 um deep"},
+    {"name": "OXIDE",     "kind": "region", "region": {"base": "bbox"}, "z": 0.0, "thickness": "auto", "color": "#a9c8e8", "opacity": 0.12, "render": false}
+  ],
+  "ignore": [
+    {"gds": [93, 44],  "name": "nsdm",       "reason": "N+ implant (mask only)"},
+    {"gds": [94, 20],  "name": "psdm",       "reason": "P+ implant (mask only)"},
+    {"gds": [95, 20],  "name": "npc",        "reason": "nitride poly cut (mask only)"},
+    {"gds": [78, 44],  "name": "hvtp",       "reason": "threshold implant marker"},
+    {"gds": [81, 4],   "name": "areaid.sc",  "reason": "standard-cell area marker"},
+    {"gds": [235, 4],  "name": "prBoundary", "reason": "cell boundary marker"},
+    {"gds": [64, 59],  "name": "pwell label","reason": "label layer"},
+    {"gds": [122, 16], "name": "pwell pin",  "reason": "pin shape"},
+    {"gds": [76, 20],  "name": "pad",        "reason": "passivation opening"},
+    {"gds": [236, 0],  "name": "boundary",   "reason": "cell boundary marker"}
+  ]
+}

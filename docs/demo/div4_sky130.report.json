@@ -1,0 +1,337 @@
+{
+  "gds": "examples/sky130/div4_sky130.gds",
+  "cell": "div4_sky130",
+  "stack": "sky130",
+  "options": {
+    "depth": null,
+    "bbox_um": null,
+    "layers": null,
+    "z_scale": 1.0,
+    "show": [],
+    "hide": []
+  },
+  "bbox_um": [
+    -1.25,
+    -0.74,
+    14.59,
+    6.18
+  ],
+  "drawn": {
+    "PSUB_BULK": {
+      "gds": "region",
+      "polygons_in": 1,
+      "polygons_merged": 1,
+      "z_um": [
+        -3.33,
+        -1.33
+      ],
+      "triangles": 12
+    },
+    "NWELL": {
+      "gds": "64;20",
+      "polygons_in": 18,
+      "polygons_merged": 1,
+      "z_um": [
+        -1.33,
+        -0.33
+      ],
+      "triangles": 12
+    },
+    "PSUB": {
+      "gds": "region",
+      "polygons_in": 1,
+      "polygons_merged": 1,
+      "z_um": [
+        -1.33,
+        -0.33
+      ],
+      "triangles": 36
+    },
+    "SI_N": {
+      "gds": "region",
+      "polygons_in": 16,
+      "polygons_merged": 16,
+      "z_um": [
+        -0.33,
+        -0.12
+      ],
+      "triangles": 272
+    },
+    "SI_P": {
+      "gds": "region",
+      "polygons_in": 16,
+      "polygons_merged": 16,
+      "z_um": [
+        -0.33,
+        -0.12
+      ],
+      "triangles": 304
+    },
+    "STI": {
+      "gds": "region",
+      "polygons_in": 1,
+      "polygons_merged": 1,
+      "z_um": [
+        -0.33,
+        0.0
+      ],
+      "triangles": 892
+    },
+    "DIFF": {
+      "gds": "65;20",
+      "polygons_in": 24,
+      "polygons_merged": 174,
+      "z_um": [
+        -0.12,
+        0.0
+      ],
+      "triangles": 2280
+    },
+    "TAP": {
+      "gds": "65;44",
+      "polygons_in": 8,
+      "polygons_merged": 8,
+      "z_um": [
+        -0.12,
+        0.0
+      ],
+      "triangles": 96
+    },
+    "LICON": {
+      "gds": "66;44",
+      "polygons_in": 190,
+      "polygons_merged": 190,
+      "z_um": [
+        0.0,
+        0.6099
+      ],
+      "triangles": 2280
+    },
+    "POLY": {
+      "gds": "66;20",
+      "polygons_in": 39,
+      "polygons_merged": 37,
+      "z_um": [
+        0.0,
+        0.18
+      ],
+      "triangles": 1460
+    },
+    "LI1": {
+      "gds": "67;20",
+      "polygons_in": 94,
+      "polygons_merged": 43,
+      "z_um": [
+        0.6099,
+        0.7099
+      ],
+      "triangles": 2148
+    },
+    "MCON": {
+      "gds": "67;44",
+      "polygons_in": 142,
+      "polygons_merged": 113,
+      "z_um": [
+        0.7099,
+        1.0499
+      ],
+      "triangles": 1356
+    },
+    "MET1": {
+      "gds": "68;20",
+      "polygons_in": 58,
+      "polygons_merged": 21,
+      "z_um": [
+        1.0499,
+        1.4099
+      ],
+      "triangles": 508
+    },
+    "VIA": {
+      "gds": "68;44",
+      "polygons_in": 17,
+      "polygons_merged": 17,
+      "z_um": [
+        1.4099,
+        1.6799
+      ],
+      "triangles": 204
+    },
+    "MET2": {
+      "gds": "69;20",
+      "polygons_in": 45,
+      "polygons_merged": 17,
+      "z_um": [
+        1.6799,
+        2.0399
+      ],
+      "triangles": 396
+    },
+    "VIA2": {
+      "gds": "69;44",
+      "polygons_in": 17,
+      "polygons_merged": 17,
+      "z_um": [
+        2.0399,
+        2.4599
+      ],
+      "triangles": 204
+    },
+    "MET3": {
+      "gds": "70;20",
+      "polygons_in": 17,
+      "polygons_merged": 11,
+      "z_um": [
+        2.4599,
+        3.3049
+      ],
+      "triangles": 132
+    },
+    "VIA3": {
+      "gds": "70;44",
+      "polygons_in": 3,
+      "polygons_merged": 3,
+      "z_um": [
+        3.3049,
+        3.6949
+      ],
+      "triangles": 36
+    },
+    "MET4": {
+      "gds": "71;20",
+      "polygons_in": 4,
+      "polygons_merged": 2,
+      "z_um": [
+        3.6949,
+        4.5399
+      ],
+      "triangles": 24
+    },
+    "VIA4": {
+      "gds": "71;44",
+      "polygons_in": 2,
+      "polygons_merged": 2,
+      "z_um": [
+        4.5399,
+        5.0449
+      ],
+      "triangles": 24
+    },
+    "MET5": {
+      "gds": "72;20",
+      "polygons_in": 2,
+      "polygons_merged": 2,
+      "z_um": [
+        5.0449,
+        6.3049
+      ],
+      "triangles": 24
+    }
+  },
+  "known_but_not_drawn": {
+    "OXIDE": 0
+  },
+  "ignored": {
+    "78;44": {
+      "count": 10,
+      "reason": "threshold implant marker"
+    },
+    "81;4": {
+      "count": 10,
+      "reason": "standard-cell area marker"
+    },
+    "93;44": {
+      "count": 14,
+      "reason": "N+ implant (mask only)"
+    },
+    "94;20": {
+      "count": 14,
+      "reason": "P+ implant (mask only)"
+    },
+    "95;20": {
+      "count": 6,
+      "reason": "nitride poly cut (mask only)"
+    },
+    "122;16": {
+      "count": 8,
+      "reason": "pin shape"
+    },
+    "236;0": {
+      "count": 6,
+      "reason": "cell boundary marker"
+    }
+  },
+  "unknown": {},
+  "text_labels_skipped": 82,
+  "subcells": {
+    "sky130_fd_sc_hd__buf_2": 2,
+    "sky130_fd_sc_hd__clkinv_2": 1,
+    "sky130_fd_sc_hd__decap_4": 1,
+    "sky130_fd_sc_hd__dfxbp_1": 2,
+    "sky130_fd_sc_hd__tapvpwrvgnd_1": 4
+  },
+  "nets": {
+    "count": 36,
+    "labels_not_on_a_shape": 0,
+    "named": {
+      "CLKB": [
+        "sky130_fd_sc_hd__clkinv_2#1/Y",
+        "sky130_fd_sc_hd__dfxbp_1#2/CLK"
+      ],
+      "VPWR": [
+        "sky130_fd_sc_hd__buf_2#1/VPWR",
+        "sky130_fd_sc_hd__buf_2#2/VPWR",
+        "sky130_fd_sc_hd__clkinv_2#1/VPWR",
+        "sky130_fd_sc_hd__decap_4#1/VPWR",
+        "sky130_fd_sc_hd__dfxbp_1#1/VPWR",
+        "sky130_fd_sc_hd__dfxbp_1#2/VPWR",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#1/VPWR",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#2/VPWR",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#3/VPWR",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#4/VPWR"
+      ],
+      "VGND": [
+        "sky130_fd_sc_hd__buf_2#1/VGND",
+        "sky130_fd_sc_hd__buf_2#2/VGND",
+        "sky130_fd_sc_hd__clkinv_2#1/VGND",
+        "sky130_fd_sc_hd__decap_4#1/VGND",
+        "sky130_fd_sc_hd__dfxbp_1#1/VGND",
+        "sky130_fd_sc_hd__dfxbp_1#2/VGND",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#1/VGND",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#2/VGND",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#3/VGND",
+        "sky130_fd_sc_hd__tapvpwrvgnd_1#4/VGND"
+      ],
+      "Q2": [
+        "sky130_fd_sc_hd__buf_2#1/A",
+        "sky130_fd_sc_hd__dfxbp_1#1/Q"
+      ],
+      "QB2": [
+        "sky130_fd_sc_hd__dfxbp_1#1/D",
+        "sky130_fd_sc_hd__dfxbp_1#1/Q_N"
+      ],
+      "Q1": [
+        "sky130_fd_sc_hd__buf_2#2/A",
+        "sky130_fd_sc_hd__dfxbp_1#1/CLK",
+        "sky130_fd_sc_hd__dfxbp_1#2/Q"
+      ],
+      "CKOUT4": [
+        "sky130_fd_sc_hd__buf_2#1/X"
+      ],
+      "QB1": [
+        "sky130_fd_sc_hd__dfxbp_1#2/D",
+        "sky130_fd_sc_hd__dfxbp_1#2/Q_N"
+      ],
+      "CKOUT2": [
+        "sky130_fd_sc_hd__buf_2#2/X"
+      ],
+      "CLKIN": [
+        "sky130_fd_sc_hd__clkinv_2#1/A"
+      ]
+    }
+  },
+  "outputs": {
+    "div4_sky130.png": "b913c6a1fcaefd2e",
+    "div4_sky130.html": "c2d2a1eb166d1e8e"
+  }
+}

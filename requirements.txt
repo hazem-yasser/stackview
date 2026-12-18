@@ -1,0 +1,5 @@
+gdstk>=0.9
+numpy
+mapbox-earcut
+trimesh
+matplotlib

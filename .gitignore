@@ -1,0 +1,16 @@
+# --- private: PDK data, never publish ---
+pdk/
+stacks/private_*.json
+*.itf
+*.ict
+
+# --- generated ---
+out/
+*.gds
+!docs/**/*.gds
+!examples/**/*.gds
+*.egg-info/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
