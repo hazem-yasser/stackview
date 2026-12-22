@@ -294,13 +294,18 @@ function showPick(id){ const box=$('pick'); if(id<0){box.style.display='none';re
    <tr><td>at</td><td>(${fmt(b[0])}, ${fmt(b[1])}) … (${fmt(b[3])}, ${fmt(b[4])})</td></tr>
    <tr><td>z</td><td>${fmt(b[2])} … ${fmt(b[5])} µm (${fmt(b[5]-b[2])} thick)</td></tr></table>`;
   box.style.display='block'; $('pclose').onclick=()=>clearSel(); }
+// a page that embeds this viewer can drive it: postMessage({stackview:'select', net:'CKOUT'})
+function tellParent(n){ if(parent!==window) parent.postMessage({stackview:'selected', net:n>=0?NETS[n][0]:null},'*'); }
+addEventListener('message', e=>{ const m=e.data; if(!m || m.stackview!=='select' || e.source!==parent) return;
+  const i=NETS.findIndex(n=>n[0]===m.net); if(i<0) clearSel(); else selectNet(i,true); });
+if(parent!==window) addEventListener('load', ()=>{ panel(false); dist=fitDist(); draw(); parent.postMessage({stackview:'ready'},'*'); });
 function selectNet(n, fromList){ selNet=n; if(fromList) selPrism=-1;
   if(fromList){ const box=$('pick'); const net=NETS[n]; const nshapes=PRISMS.filter(p=>p.net===n), layers=[...new Set(nshapes.map(p=>L[p.li].name))];
     box.innerHTML=`<h4><span>net <b>${shortPath(net[0])}</b></span><button id="pclose">&times;</button></h4><table>
      <tr><td>shapes</td><td>${nshapes.length}</td></tr><tr><td>layers</td><td>${layers.join(', ')}</td></tr>
      ${net[1].length?`<tr><td>also</td><td class="gds">${net[1].map(shortPath).join(', ')}</td></tr>`:''}</table>`; box.style.display='block'; $('pclose').onclick=()=>clearSel(); }
-  listNets(); draw(); }
-function clearSel(){ selNet=-1; selPrism=-1; ruler=[]; $('pick').style.display='none'; listNets(); draw(); }
+  listNets(); draw(); tellParent(n); }
+function clearSel(){ selNet=-1; selPrism=-1; ruler=[]; $('pick').style.display='none'; listNets(); draw(); tellParent(-1); }
 
 // ---------- measuring: intersect the mouse ray with the top face of the picked shape
 function rayPoint(px,py,zw){ const {M}=mvp(), I=inv(M), x=px/innerWidth*2-1, y=1-py/innerHeight*2;

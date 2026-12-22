@@ -165,3 +165,15 @@ def test_also_gds_merges_pin_shapes(tmp_path):
 def test_auto_stack_picks_sky130():
     f, known, used = stackview.auto_stack(DIV4)
     assert f.name == "sky130.json" and known == used
+
+
+def test_full_custom_divider_nets():
+    """The hand-drawn divider: the loop is closed, and nothing is shorted."""
+    m = stackview.build_model(ROOT / "examples/sky130_div2/div2_top_sym.gds", stackview.load_stack(ROOT / "stacks/sky130.json"),
+                       cell="div2_top_sym")
+    nets = {n["name"]: set(n["aliases"]) for n in m.nets if n.get("aliases")}
+    lat = "div_gated_sr_latch#"
+    assert lat + "2/QB" in nets[lat + "1/D"]          # feedback
+    assert lat + "2/D" in nets[lat + "1/Q"]           # latch 1 -> latch 2
+    assert "div_inv_2x#2/IN" in nets[lat + "1/CK"]    # CK1 -> second clock inverter
+    assert {"CKIN", "CKOUT", "DVDD", "DVSS"} <= {n["name"] for n in m.nets}

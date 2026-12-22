@@ -20,6 +20,26 @@ The same GDS and the same stack always give **byte-identical** files.
 
 ![SKY130 divide-by-4 in stackview](docs/demo/div4_sky130.png)
 
+## Schematic to layout: a full-custom clock divider
+
+A divide-by-2 drawn transistor by transistor in SKY130 (no standard cells), next to its
+schematic. Click a wire in the schematic and the same net lights up in 3D, or click metal in 3D
+to find it in the schematic:
+**[live demo](https://hazem-yasser.github.io/stackview/docs/demo/div2_sky130/)**
+
+![Full-custom SKY130 clock divider](docs/demo/div2_sky130/div2_top_sym.png)
+
+Two gated SR latches in a loop and two clock inverters, in two mirrored rows that share DVDD.
+It is DRC clean and LVS matched with the KLayout SKY130 decks. In simulation it divides
+1 GHz to 500 MHz in the ss, tt and ff corners (transistors only, no wire parasitics).
+The layout is one Python script:
+[examples/sky130_div2/draw_div2.py](examples/sky130_div2/draw_div2.py)
+(`klayout -b -r draw_div2.py`).
+
+A page of your own can drive the viewer the same way. Put the `.html` in an iframe and send
+`postMessage({stackview: 'select', net: 'CKOUT'}, '*')`. It answers with
+`{stackview: 'selected', net: ...}` when the user clicks a shape.
+
 ## Try it: a SKY130 divide-by-4
 
 The showcase is a small block made of **real cells from the open-source SkyWater SKY130
