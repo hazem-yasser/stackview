@@ -16,9 +16,12 @@ g.net text{font-size:12px;fill:#1d4ed8;cursor:pointer}g.net.on text{fill:var(--h
 .t{margin:4px 22px 26px;overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:6px 12px;border-bottom:1px solid var(--line);vertical-align:top}tr[data-n]{cursor:pointer}tr[data-n]:hover,tr.on{background:#fff1e8}
 td:first-child{font-weight:600}td.p{color:var(--mut)}@media(max-width:1000px){main{grid-template-columns:1fr}iframe{height:480px}}
+#tour{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#tour button{font:inherit;font-size:14px;padding:5px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer}#tour button:hover,#tour button.on{border-color:var(--hot);color:var(--hot)}
+small{font-weight:400;color:var(--mut)}a{color:#1d4ed8}
 </style>
-<header><h1>Clock divider by 2: schematic to layout</h1>
-<p>Click a wire in the schematic, or a row in the table, to light up the same net in the 3D layout. Clicking metal in 3D works the other way round. Full-custom layout in the open SkyWater SKY130 process: DRC clean, LVS matched.</p></header>
+<header><h1>Clock divider by 2: schematic to layout <small>(paired version)</small></h1>
+<p>Click a wire in the schematic, or a row in the table, to light up the same net in the 3D layout. Clicking metal in 3D works the other way round. Full-custom layout by Hazem Yasser. Each input is two finger pairs, and metal bars join the outputs. DRC clean, LVS matched, in the open SkyWater SKY130 process. <a href="../div2_sky130_strap/">Compare with the strap version</a>.</p>
+<div id="tour"></div></header>
 <main><div class="c"><svg id="s" viewBox="0 -14 860 654" role="img" aria-label="Schematic of the divider"></svg><div id="say">Nothing selected.</div></div>
 <div class="c"><iframe id="v" src="div2_top_sym.html" title="3D layout"></iframe></div></main>
 <div class="t"><table><thead><tr><th>Net</th><th>What it does</th><th>Pins it joins</th><th>Name in the 3D viewer</th></tr></thead><tbody id="b"></tbody></table></div>
@@ -52,10 +55,13 @@ wire('CK1',[222,590],[350,590]);wire('CK1',[290,590],[290,560],[36,560],[36,146]
 wire('CK2',[402,590],[450,590],[450,546],[86,546],[86,416],[110,416]);name('CK2',412,584);name('CK2',116,410);
 const B=document.getElementById('b'), F=document.getElementById('v').contentWindow, R={};
 for(const [n,v,w,p] of DATA){const r=B.insertRow();r.dataset.n=n;R[n]=r;for(const t of [n,w,p.join(', ')||'every cell',v.replace('div_gated_sr_','')])r.insertCell().textContent=t;r.cells[2].className='p';r.onclick=()=>pick(n);}
-function show(n){for(const k in G)G[k].classList.toggle('on',k===n);for(const k in R)R[k].classList.toggle('on',k===n);
+let tip=[];
+function show(n){for(const b of document.querySelectorAll('#tour button'))b.classList.toggle('on',b.dataset.n===n);for(const k in G)G[k].classList.toggle('on',k===n);for(const k in R)R[k].classList.toggle('on',k===n);
   const d=DATA.find(x=>x[0]===n), s=document.getElementById('say');s.textContent='';if(!d){s.textContent='Nothing selected.';return;}
-  const b=document.createElement('b');b.textContent=d[0];s.append(b,': '+d[2]+'. '+(d[3].length?'Joins '+d[3].join(', ')+'.':''));}
+  const b=document.createElement('b');b.textContent=d[0];s.append(b,': '+d[2]+'. '+(tip[0]===n?tip[1]+' ':'')+(d[3].length?'Joins '+d[3].join(', ')+'.':''));}
 function pick(n){show(n);F.postMessage({stackview:'select',net:DATA.find(x=>x[0]===n)[1]},'*');}
+const TOUR=[["Feedback", "QB2", "The loop that divides by 2: it runs down the centre line, so both halves see the same wire."], ["Set / reset", "SB1", "SB and RB are mirror images: each NAND2x output runs straight into the A bar of its NAND4x."], ["Cross-coupled pair", "Q1", "Q and QB cross on met3, with met2 drops mirrored about the centre."], ["Clock", "CK1", "One met3 track feeds both input NANDs of the latch, then the second clock inverter."], ["Shared supply", "DVDD", "The two rows are mirrored, so they share this rail and one N-well."]];
+for(const [t,n,w] of TOUR){const b=document.createElement('button');b.textContent=t;b.dataset.n=n;b.onclick=()=>{pick(n);tip=[n,w];show(n);};document.getElementById('tour').append(b);}
 addEventListener('message',e=>{if(e.source!==F||!e.data)return;if(e.data.stackview==='selected'){const d=DATA.find(x=>x[1]===e.data.net);show(d&&d[0]);}
   if(e.data.stackview==='ready')pick('QB2');});
 </script></html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clock divider: schematic to 3D layout</title>
+<style>
+:root{--bg:#f4f4f2;--ink:#1c1c1a;--mut:#6b6b66;--line:#d3d3cd;--hot:#d9480f;--card:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+header{padding:18px 22px 8px}h1{font-size:21px;margin:0}header p{margin:4px 0 0;color:var(--mut);max-width:80ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;padding:10px 22px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+iframe{display:block;width:100%;height:100%;min-height:480px;border:0}svg{display:block;width:100%;height:auto}
+#say{padding:9px 14px;border-top:1px solid var(--line);min-height:62px;font-size:14px}#say b{color:var(--hot)}
+.w{fill:none;stroke:#3a3a37;stroke-width:1.6;pointer-events:none}.hit{fill:none;stroke:transparent;stroke-width:13;cursor:pointer}
+g.net.on .w{stroke:var(--hot);stroke-width:3.6}g.net:hover .w{stroke:var(--hot)}g.net circle{fill:#3a3a37}g.net.on circle{fill:var(--hot)}
+g.net text{font-size:12px;fill:#1d4ed8;cursor:pointer}g.net.on text{fill:var(--hot);font-weight:700}
+.g{fill:#eef6ee;stroke:#2b7a3d;stroke-width:1.5}.gt{font-size:10.5px;fill:#2b5a37;text-anchor:middle;pointer-events:none}
+.box{fill:none;stroke:#b5b5ae;stroke-dasharray:5 4}.bt{font-size:13px;fill:var(--mut)}
+.t{margin:4px 22px 26px;overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 12px;border-bottom:1px solid var(--line);vertical-align:top}tr[data-n]{cursor:pointer}tr[data-n]:hover,tr.on{background:#fff1e8}
+td:first-child{font-weight:600}td.p{color:var(--mut)}@media(max-width:1000px){main{grid-template-columns:1fr}iframe{height:480px}}
+#tour{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#tour button{font:inherit;font-size:14px;padding:5px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer}#tour button:hover,#tour button.on{border-color:var(--hot);color:var(--hot)}
+small{font-weight:400;color:var(--mut)}a{color:#1d4ed8}
+</style>
+<header><h1>Clock divider by 2: schematic to layout <small>(strap version)</small></h1>
+<p>Click a wire in the schematic, or a row in the table, to light up the same net in the 3D layout. Clicking metal in 3D works the other way round. An alternative layout of the same circuit and floorplan. All fingers of an input share one poly strap, so the cells need less metal. DRC clean, LVS matched, in the open SkyWater SKY130 process. <a href="../div2_sky130/">Compare with the paired version</a>.</p>
+<div id="tour"></div></header>
+<main><div class="c"><svg id="s" viewBox="0 -14 860 654" role="img" aria-label="Schematic of the divider"></svg><div id="say">Nothing selected.</div></div>
+<div class="c"><iframe id="v" src="div2_top_sym.html" title="3D layout"></iframe></div></main>
+<div class="t"><table><thead><tr><th>Net</th><th>What it does</th><th>Pins it joins</th><th>Name in the 3D viewer</th></tr></thead><tbody id="b"></tbody></table></div>
+<script>
+const DATA=[["CKIN", "CKIN", "clock in", ["inv#1 / IN"]], ["CK1", "div_gated_sr_latch#1/CK", "clock of latch 1, input of the second clock inverter", ["inv#1 / OUT", "inv#2 / IN", "latch 1 / nand2x#1 / B", "latch 1 / nand2x#2 / B"]], ["CK2", "div_gated_sr_latch#2/CK", "clock of latch 2", ["inv#2 / OUT", "latch 2 / nand2x#1 / B", "latch 2 / nand2x#2 / B"]], ["QB2", "div_gated_sr_latch#1/D", "feedback: latch 2 QB to latch 1 D", ["latch 1 / inv#1 / IN", "latch 1 / nand2x#1 / A", "latch 2 / nand4x#1 / B", "latch 2 / nand4x#2 / OUT"]], ["DB1", "div_gated_sr_latch#1/DB", "latch 1: inverted D", ["latch 1 / inv#1 / OUT", "latch 1 / nand2x#2 / A"]], ["SB1", "div_gated_sr_latch#1/SB", "latch 1: set, active low", ["latch 1 / nand2x#1 / OUT", "latch 1 / nand4x#1 / A"]], ["RB1", "div_gated_sr_latch#1/RB", "latch 1: reset, active low", ["latch 1 / nand2x#2 / OUT", "latch 1 / nand4x#2 / A"]], ["Q1", "div_gated_sr_latch#1/Q", "latch 1 Q to latch 2 D", ["latch 1 / nand4x#1 / OUT", "latch 1 / nand4x#2 / B", "latch 2 / inv#1 / IN", "latch 2 / nand2x#1 / A"]], ["QB1", "div_gated_sr_latch#1/QB", "latch 1 QB (inside the latch only)", ["latch 1 / nand4x#1 / B", "latch 1 / nand4x#2 / OUT"]], ["DB2", "div_gated_sr_latch#2/DB", "latch 2: inverted D", ["latch 2 / inv#1 / OUT", "latch 2 / nand2x#2 / A"]], ["SB2", "div_gated_sr_latch#2/SB", "latch 2: set, active low", ["latch 2 / nand2x#1 / OUT", "latch 2 / nand4x#1 / A"]], ["RB2", "div_gated_sr_latch#2/RB", "latch 2: reset, active low", ["latch 2 / nand2x#2 / OUT", "latch 2 / nand4x#2 / A"]], ["CKOUT", "CKOUT", "output of latch 2 = clock / 2", ["latch 2 / nand4x#1 / OUT", "latch 2 / nand4x#2 / B"]], ["DVDD", "DVDD", "supply, middle rail", []], ["DVSS", "DVSS", "ground, bottom and top rails", []]], S=document.getElementById('s'), NS='http://www.w3.org/2000/svg', G={};
+const el=(p,t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!==undefined)e.textContent=x;p.appendChild(e);return e;};
+const nets=el(S,'g',{}), gates=el(S,'g',{});
+const net=n=>G[n]||(G[n]=(()=>{const g=el(nets,'g',{class:'net'});g.onclick=()=>pick(n);return g;})());
+const wire=(n,...p)=>{const d='M'+p.map(q=>q.join(' ')).join('L');el(net(n),'path',{d,class:'w'});el(net(n),'path',{d,class:'hit'});};
+const dot=(n,x,y)=>el(net(n),'circle',{cx:x,cy:y,r:3.4}), name=(n,x,y,a='start',t=n)=>el(net(n),'text',{x,y,'text-anchor':a},t);
+function nand(x,y,t){el(gates,'path',{d:`M${x} ${y-26}h30a26 26 0 0 1 0 52h-30z`,class:'g'});el(gates,'circle',{cx:x+61,cy:y,r:5,class:'g'});el(gates,'text',{x:x+27,y:y+4,class:'gt'},t);}
+function inv(x,y,t){el(gates,'path',{d:`M${x} ${y-22}L${x+42} ${y}L${x} ${y+22}z`,class:'g'});el(gates,'circle',{cx:x+47,cy:y,r:5,class:'g'});el(gates,'text',{x:x+15,y:y+4,class:'gt'},t);}
+function latch(y,i,D,CK,Q,QB){ const k=n=>n+i;
+  el(gates,'rect',{x:150,y:y-52,width:560,height:232,class:'box'});
+  el(gates,'text',{x:158,y:y-34,class:'bt'},`latch ${i} (${i==1?'bottom':'top'} row of the layout)`);
+  inv(200,y+132,'2x');nand(340,y+12,'2x');nand(340,y+122,'2x');nand(540,y+22,'4x');nand(540,y+112,'4x');
+  wire(D,[110,y],[340,y]);wire(D,[172,y],[172,y+132],[200,y+132]);dot(D,172,y);
+  wire(k('DB'),[252,y+132],[340,y+132]);name(k('DB'),262,y+127);
+  wire(CK,[110,y+66],[310,y+66]);wire(CK,[340,y+24],[310,y+24],[310,y+112],[340,y+112]);dot(CK,310,y+66);
+  wire(k('SB'),[406,y+12],[540,y+12]);name(k('SB'),420,y+7);wire(k('RB'),[406,y+122],[540,y+122]);name(k('RB'),420,y+138);
+  wire(Q,[606,y+22],[750,y+22]);wire(Q,[640,y+22],[640,y+52],[500,y+82],[500,y+102],[540,y+102]);dot(Q,640,y+22);
+  wire(QB,[606,y+112],[750,y+112]);wire(QB,[640,y+112],[640,y+82],[500,y+52],[500,y+32],[540,y+32]);dot(QB,640,y+112);}
+latch(80,1,'QB2','CK1','Q1','QB1');latch(350,2,'Q1','CK2','CKOUT','QB2');
+name('Q1',716,96);name('QB1',716,186);name('QB2',716,456);
+wire('Q1',[750,102],[780,102],[780,284],[110,284],[110,350]);name('Q1',300,279,'start','Q1: latch 1 to latch 2');
+wire('QB2',[750,462],[820,462],[820,14],[60,14],[60,80],[110,80]);name('QB2',300,7,'start','QB2: feedback');
+wire('CKOUT',[750,372],[770,372]);name('CKOUT',774,376);
+inv(170,590,'2x');inv(350,590,'2x');
+wire('CKIN',[110,590],[170,590]);name('CKIN',72,594);
+wire('CK1',[222,590],[350,590]);wire('CK1',[290,590],[290,560],[36,560],[36,146],[110,146]);dot('CK1',290,590);name('CK1',240,584);name('CK1',116,140);
+wire('CK2',[402,590],[450,590],[450,546],[86,546],[86,416],[110,416]);name('CK2',412,584);name('CK2',116,410);
+const B=document.getElementById('b'), F=document.getElementById('v').contentWindow, R={};
+for(const [n,v,w,p] of DATA){const r=B.insertRow();r.dataset.n=n;R[n]=r;for(const t of [n,w,p.join(', ')||'every cell',v.replace('div_gated_sr_','')])r.insertCell().textContent=t;r.cells[2].className='p';r.onclick=()=>pick(n);}
+let tip=[];
+function show(n){for(const b of document.querySelectorAll('#tour button'))b.classList.toggle('on',b.dataset.n===n);for(const k in G)G[k].classList.toggle('on',k===n);for(const k in R)R[k].classList.toggle('on',k===n);
+  const d=DATA.find(x=>x[0]===n), s=document.getElementById('say');s.textContent='';if(!d){s.textContent='Nothing selected.';return;}
+  const b=document.createElement('b');b.textContent=d[0];s.append(b,': '+d[2]+'. '+(tip[0]===n?tip[1]+' ':'')+(d[3].length?'Joins '+d[3].join(', ')+'.':''));}
+function pick(n){show(n);F.postMessage({stackview:'select',net:DATA.find(x=>x[0]===n)[1]},'*');}
+const TOUR=[["Feedback", "QB2", "The loop that divides by 2. Here it drops on the left, next to the D input."], ["Set / reset", "SB1", "SB and RB are mirror images, one short met1 wire each."], ["Cross-coupled pair", "QB1", "Q and QB stay on met1: Q passes over the P side, QB over the N side."], ["Clock", "CK1", "One met3 track feeds both input NANDs of the latch, then the second clock inverter."], ["Shared supply", "DVDD", "The two rows are mirrored, so they share this rail and one N-well."]];
+for(const [t,n,w] of TOUR){const b=document.createElement('button');b.textContent=t;b.dataset.n=n;b.onclick=()=>{pick(n);tip=[n,w];show(n);};document.getElementById('tour').append(b);}
+addEventListener('message',e=>{if(e.source!==F||!e.data)return;if(e.data.stackview==='selected'){const d=DATA.find(x=>x[1]===e.data.net);show(d&&d[0]);}
+  if(e.data.stackview==='ready')pick('QB2');});
+</script></html>

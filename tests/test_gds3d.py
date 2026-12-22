@@ -167,9 +167,10 @@ def test_auto_stack_picks_sky130():
     assert f.name == "sky130.json" and known == used
 
 
-def test_full_custom_divider_nets():
+@pytest.mark.parametrize("impl", ["paired", "strap"])
+def test_full_custom_divider_nets(impl):
     """The hand-drawn divider: the loop is closed, and nothing is shorted."""
-    m = stackview.build_model(ROOT / "examples/sky130_div2/div2_top_sym.gds", stackview.load_stack(ROOT / "stacks/sky130.json"),
+    m = stackview.build_model(ROOT / "examples/sky130_div2" / impl / "div2_top_sym.gds", stackview.load_stack(ROOT / "stacks/sky130.json"),
                        cell="div2_top_sym")
     nets = {n["name"]: set(n["aliases"]) for n in m.nets if n.get("aliases")}
     lat = "div_gated_sr_latch#"

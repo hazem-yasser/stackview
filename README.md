@@ -29,12 +29,22 @@ to find it in the schematic:
 
 ![Full-custom SKY130 clock divider](docs/demo/div2_sky130/div2_top_sym.png)
 
-Two gated SR latches in a loop and two clock inverters, in two mirrored rows that share DVDD.
-It is DRC clean and LVS matched with the KLayout SKY130 decks. In simulation it divides
-1 GHz to 500 MHz in the ss, tt and ff corners (transistors only, no wire parasitics).
-The layout is one Python script:
-[examples/sky130_div2/draw_div2.py](examples/sky130_div2/draw_div2.py)
-(`klayout -b -r draw_div2.py`).
+Two gated SR latches in a loop and two clock inverters, in two mirrored rows that share DVDD
+and one N-well, with OFF dummies around every gate and poly end caps. The same circuit is laid
+out in two ways:
+
+| | [paired](https://hazem-yasser.github.io/stackview/docs/demo/div2_sky130/) (main) | [strap](https://hazem-yasser.github.io/stackview/docs/demo/div2_sky130_strap/) (alternative) |
+|---|---|---|
+| Inputs of the 4x NAND | finger pairs, two contacts each | input A on one poly strap, one contact |
+| Output of the 4x NAND | met1 bar | li1 strap |
+| Q / QB | met3, crossing on the centre line | met1 only |
+| Good for | low resistance, redundancy | less metal, more room to route |
+| DRC / LVS (KLayout SKY130 decks) | clean / match | clean / match |
+| Simulation | 1 GHz in, 500 MHz out (ss, tt, ff) | 1 GHz in, 500 MHz out (ss, tt, ff) |
+
+The simulation covers the transistors only, without wire parasitics. Each layout is one Python
+script: [paired](examples/sky130_div2/paired/draw_div2.py),
+[strap](examples/sky130_div2/strap/draw_div2.py) (`klayout -b -r draw_div2.py`).
 
 A page of your own can drive the viewer the same way. Put the `.html` in an iframe and send
 `postMessage({stackview: 'select', net: 'CKOUT'}, '*')`. It answers with
