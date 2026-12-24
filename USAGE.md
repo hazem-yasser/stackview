@@ -85,6 +85,8 @@ The stack file does not list it. Look the number up in the layer map of your PDK
 
 ## 7. A stack from an ITF file
 
+The app does this with a few clicks, see [APP_GUIDE.md](APP_GUIDE.md). Use the command when you want full control, for example of the well depths.
+
 An ITF file (StarRC) holds the thickness of every conductor and oxide. Write a map file that says which conductor is which GDS layer, and look at the header of `itf2stack.py` for its format. Then:
 
 ```bash

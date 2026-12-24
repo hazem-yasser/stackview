@@ -33,6 +33,21 @@ Click **Open GDS file**, or drop the file on the window. Two lists then appear:
 - **Cell**: which cell of the file to show.
 - **Layer heights (stack)**: the file that gives each layer its height and thickness. The app picks the one that fits best. A GDS file has no heights in it.
 
+## Real heights from an ITF file
+
+The colours and layer numbers come from the stack you chose. The heights can come from your PDK instead:
+
+1. Open a layout. The stack must already know its layers.
+2. Click **Real heights from an ITF file** and choose the `.itf` file, or drop it on the window.
+3. Check the list. It shows which ITF layer the app matched with each of your layers. Fix a wrong one in its menu.
+4. Click **Use these heights**.
+
+To try it, open a SKY130 example and use `examples/sky130_example.itf`. That file holds the public SKY130 heights, so the model does not change. Change a number in the file and load it again to see a layer move.
+
+- The file is read on your computer and is not sent anywhere. The result is saved as a stack whose name starts with `private_app_`, and git ignores those.
+- An ITF has no wells, substrate or trench, so their depths are still assumed.
+- Keep **Use made-up heights** ticked when you export something for other people.
+
 ## Move around
 
 | To do this | Do this |

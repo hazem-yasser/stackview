@@ -158,3 +158,47 @@ def test_server_refuses_strangers(server):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(req)
     assert e.value.code == 403
+
+
+ITF = Path(__file__).resolve().parents[1] / "examples" / "sky130_example.itf"
+
+
+def test_itf_heights_in_the_app(server, tmp_path, monkeypatch):
+    app, url = server
+    folder = tmp_path / "stacks"
+    folder.mkdir()
+    for n in ("sky130.json", "teaching.json"):
+        (folder / n).write_text((sv.STACK_DIR / n).read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(sv, "STACK_DIR", folder)
+    text = ITF.read_text(encoding="utf-8")
+    d = post(url, "open?name=x.gds&stack=sky130.json", SKY.read_bytes())
+    info = post(url, "itf", {"id": d["id"], "name": ITF.name, "text": text})
+    pick = {l["name"]: l["guess"] for l in info["layers"]}
+    assert pick["DIFF"] == pick["TAP"] == "diff" and pick["LI1"] == "li1" and pick["MET5"] == "met5"
+    new = post(url, "itf", {"id": d["id"], "name": ITF.name, "text": text, "map": pick})
+    assert new["private"] and new["stack"].startswith("private_") and len(new["stacks"]) == 3
+    # the example file holds the public SKY130 heights, so nothing may move
+    a, b = (sv.load_stack(folder / f).by_name() for f in ("sky130.json", new["stack"]))
+    assert list(a) == list(b)
+    for n, l in a.items():
+        assert l.is_via or (l.z == pytest.approx(b[n].z, abs=1e-4) and l.auto_top == b[n].auto_top
+                            and (l.auto_top or l.thickness == pytest.approx(b[n].thickness, abs=1e-4))), n
+    # one number changed in the file must move the layers above it, and only those
+    thick = text.replace("DIELECTRIC ox_met1 {THICKNESS=0.63", "DIELECTRIC ox_met1 {THICKNESS=1.63")
+    assert thick != text
+    c = sv.load_stack(folder / post(url, "itf", {"id": d["id"], "name": "b.itf", "text": thick, "map": pick})["stack"]).by_name()
+    assert c["MET1"].z == pytest.approx(a["MET1"].z, abs=1e-4) and c["MET2"].z == pytest.approx(a["MET2"].z + 1, abs=1e-4)
+    assert sv.auto_stack(SKY)[0].name == "sky130.json"
+    assert "choose an ITF layer for MET1" in post(url, "itf", {"id": d["id"], "name": "b.itf", "text": thick, "map": {**pick, "MET1": ""}})["error"]
+    assert "ITF" in post(url, "itf", {"id": d["id"], "name": "b.itf", "text": "hello"})["error"]
+    assert not list(folder.glob("*.new"))
+
+
+def test_itf_parser_details():
+    import itf2stack
+    items, vias = itf2stack.parse_itf("$ CONDUCTOR no {THICKNESS=9}\nDIELECTRIC top {ER=4 THICKNESS=2}\n"
+                                      "CONDUCTOR m1 {\n WMIN=0.1 ETCH { THICKNESS=7 {1 2} }\n THICKNESS=0.5 }\n"
+                                      "DIELECTRIC low { THICKNESS=1 ER=4 }\nVIA v { FROM=m1 TO=m2 AREA=1 }")
+    assert items == [("DIELECTRIC", "top", 2, None), ("CONDUCTOR", "m1", .5, None), ("DIELECTRIC", "low", 1, None)]
+    assert vias == [("v", "m1", "m2")]
+    assert itf2stack.cross_section(items)["m1"][:2] == (1, 1.5)

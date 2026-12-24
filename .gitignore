@@ -2,6 +2,7 @@
 pdk/
 stacks/private_*.json
 *.itf
+!examples/sky130_example.itf
 *.ict
 
 # --- generated ---

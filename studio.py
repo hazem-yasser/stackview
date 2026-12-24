@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 import analysis
 import devicelab
+import itf2stack
 import stackview as sv
 
 HERE = Path(__file__).resolve().parent
@@ -96,6 +97,29 @@ class Studio:
         if key not in self.docs:
             raise ValueError("this layout is not open any more; open it again")
         return self.docs[key]
+
+    # ---- real heights from an ITF file
+    def itf(self, key: str, text: str, name: str, chosen: dict | None) -> dict:
+        """Without `chosen`: what the file holds. With it: write a private stack and open the layout with it."""
+        d = self.doc(key)
+        base = json.loads(d["spath"].read_text(encoding="utf-8"))
+        used = {n for n, shapes in d["model"].geo["shapes"].items() if shapes}
+        info = itf2stack.read_itf(text, base, used)
+        if chosen is None:
+            return info
+        stem = re.sub(r"[^\w\-]+", "_", Path(name).stem)[:60] or "itf"
+        stack = itf2stack.apply_itf(text, base, chosen, used, f"{stem}, from ITF")
+        p, i = sv.STACK_DIR / f"private_app_{stem}.json", 2
+        while p.exists() and not json.loads(p.read_text(encoding="utf-8")).get("from_app"):
+            p, i = sv.STACK_DIR / f"private_app_{stem}_{i}.json", i + 1
+        new = p.with_suffix(".new")
+        new.write_text(json.dumps(stack, indent=1), encoding="utf-8")
+        try:
+            sv.load_stack(new)                 # check it before it replaces an older one
+            new.replace(p)
+        finally:
+            new.unlink(missing_ok=True)
+        return self.open(d["gds"], d["title"], p.name, d["cell"], extra={"stacks": self.stacks()})
 
     # ---- actions
     def save(self, name: str, data: bytes) -> Path:
@@ -203,6 +227,8 @@ def make_handler(app: Studio, token: str):
             if what == "reopen":
                 d = app.doc(j["id"])
                 return app.open(d["gds"], d["title"], j.get("stack"), j.get("cell"))
+            if what == "itf":
+                return app.itf(j["id"], str(j["text"]), str(j.get("name", "itf")), j.get("map"))
             if what == "device":
                 if j["device"] not in devicelab.LAB:
                     raise ValueError("unknown device")

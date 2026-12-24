@@ -34,6 +34,7 @@ Then click an example, or drop your own `.gds` file on the window. The full guid
 | **Devices** | every transistor with its type, W, L, fingers and nets |
 | **Resistance** | click two points on a net to estimate the resistance between them |
 | **Compare** | what changed between two versions of a layout, layer by layer |
+| **Real heights** | give the app an ITF file from your PDK; the file stays on your computer |
 | **Device lab** | build a MOSFET, resistor, MOM capacitor or inductor with sliders |
 | **Export** | a 3D page that opens in any browser, `.glb`, `.stl`, `.png` |
 
@@ -120,7 +121,7 @@ A GDS file has no heights in it. They come from a *stack*: a JSON list of layers
 - **cut_by:** splits the layer where another crosses it. Diffusion cut by poly gives separate source and drain nets, and a channel that belongs to no net.
 - `ignore` lists the layers to skip without warning (implants, markers). Any other unlisted layer is reported as **UNKNOWN**, so nothing is lost silently.
 
-If your PDK has a StarRC `.itf` file, `itf2stack` reads the thicknesses from it. See [USAGE.md](USAGE.md).
+If your PDK has a StarRC `.itf` file, the app can take the heights from it: open a layout, then click **Real heights from an ITF file**. Try it with `examples/sky130_example.itf`. The command `itf2stack` does the same with a map file, see [USAGE.md](USAGE.md).
 
 > A stack made from a commercial PDK holds confidential data. Name it `private_<something>.json`: git then ignores it, and the app offers made-up heights when you export.
 

@@ -239,6 +239,8 @@ def auto_stack(gds: Path, folder: Path = STACK_DIR) -> tuple[Path, int, int]:
     for f in sorted(folder.glob("*.json")):
         try:
             st = load_stack(f)
+            if json.loads(f.read_text(encoding="utf-8")).get("from_app"):
+                continue                 # made from an ITF in the app: only used when chosen
         except (ValueError, KeyError, json.JSONDecodeError):
             continue                     # map files and broken stacks are not stacks
         known = len(used & (set(st.by_gds()) | set(st.ignore)))

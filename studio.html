@@ -32,7 +32,8 @@
  <div class="col"><button class="main" id="openb">Open GDS file</button><input type="file" id="file" accept=".gds,.gds2,.gdsii" hidden></div>
  <div id="drop">or drop a .gds file anywhere</div>
  <div id="docopts" hidden><label class="f" for="cell">Cell</label><select id="cell"></select>
-  <label class="f" for="stack">Layer heights (stack)</label><select id="stack"></select></div>
+  <label class="f" for="stack">Layer heights (stack)</label><select id="stack"></select>
+  <button id="itfb" style="margin-top:6px;width:100%">Real heights from an ITF file</button><input type="file" id="itff" accept=".itf,.txt" hidden><div id="itfform"></div></div>
  <h3>Examples</h3><div class="col" id="examples"></div>
  <h3>Device lab</h3><div class="col" id="lab"></div>
  <div id="labform"></div>
@@ -61,17 +62,24 @@ function showTab(t){ tab=t; for(const b of document.querySelectorAll('.tabs butt
 document.querySelector('.tabs').onclick=e=>{ if(e.target.dataset.t) showTab(e.target.dataset.t); };
 
 // ---- opening
-function show(d, fromLab){ if(!d) return; DOC=d; $('empty').style.display='none'; $('view').src='view/'+d.id+'#app'; $('panelb').disabled=false; $('tools').hidden=false; panelOn=false; $('panelb').classList.remove('on');
+function show(d, fromLab){ if(!d) return; DOC=d; if(d.stacks) START.stacks=d.stacks; $('itfform').innerHTML=''; $('empty').style.display='none'; $('view').src='view/'+d.id+'#app'; $('panelb').disabled=false; $('tools').hidden=false; panelOn=false; $('panelb').classList.remove('on');
   $('title').textContent=`${d.title}  ·  ${d.cell}  ·  ${d.bbox?(d.bbox[2]-d.bbox[0]).toFixed(2)+' × '+(d.bbox[3]-d.bbox[1]).toFixed(2)+' µm':''}  ·  ${d.seconds} s`;
   if(!fromLab){ labKey=null; $('labform').innerHTML=''; for(const b of $('lab').children) b.classList.remove('on'); }
   $('docopts').hidden=!!fromLab; $('cell').innerHTML=d.cells.map(c=>`<option${c===d.cell?' selected':''}>${esc(c)}</option>`).join('');
   $('stack').innerHTML=START.stacks.map(s=>`<option value="${esc(s.file)}"${s.file===d.stack?' selected':''}>${esc(s.name)}${s.private?' (private)':''}</option>`).join('');
   probes=[]; drawDevices(); drawNets(); drawRes(); drawLayers(); drawDiff(null); drawExport(); if(!fromLab) showTab(d.devices.length?'devices':'nets');
   const u=Object.keys(d.unknown); if(u.length) say(`Not drawn, because the stack does not list them: ${u.slice(0,8).join(', ')}${u.length>8?' and more':''}`); }
-async function openFile(f){ if(f) show(await api('open?name='+encodeURIComponent(f.name),null,f)); }
+async function openFile(f){ if(!f) return; if(/\.itf$/i.test(f.name)) return openItf(f); show(await api('open?name='+encodeURIComponent(f.name),null,f)); }
 $('openb').onclick=()=>$('file').click(); $('file').onchange=e=>{ openFile(e.target.files[0]); e.target.value=''; };
 const reopen=async()=>show(await api('reopen',{id:DOC.id,cell:$('cell').value,stack:$('stack').value}));
 $('cell').onchange=reopen; $('stack').onchange=reopen;
+// real heights: the file is read by the engine on this computer and is not sent anywhere
+async function openItf(f){ if(!DOC||labKey){ say('Open a GDS file first, then the ITF file.'); return; } const text=await f.text(), r=await api('itf',{id:DOC.id,name:f.name,text}); if(!r) return;
+  const opt=g=>`<option value="">not in the file</option>`+r.conductors.map(c=>`<option value="${esc(c.name)}"${c.name===g?' selected':''}>${esc(c.name)} · ${c.thickness} µm</option>`).join('');
+  $('itfform').innerHTML=`<h3>${esc(f.name)}</h3><p class="note">Check which ITF layer is which layer of your layout.</p>`+r.layers.filter(l=>l.used||l.guess).map(l=>`<div class="pr"><label for="i-${esc(l.name)}">${esc(l.name)}</label><select id="i-${esc(l.name)}" data-l="${esc(l.name)}">${opt(l.guess)}</select></div>`).join('')
+   +`<button class="main" id="itfgo" style="width:100%;margin-top:8px">Use these heights</button><p class="note" style="margin-top:8px">The file stays on this computer. The result is saved as a private stack.</p>`;
+  $('itfgo').onclick=async()=>{ const map={}; for(const e of $('itfform').querySelectorAll('select')) map[e.dataset.l]=e.value; const d=await api('itf',{id:DOC.id,name:f.name,text,map}); if(d){ show(d); showTab('layers'); say('The heights now come from '+f.name+'.'); } }; }
+$('itfb').onclick=()=>$('itff').click(); $('itff').onchange=e=>{ if(e.target.files[0]) openItf(e.target.files[0]); e.target.value=''; };
 // the 3D view is a separate page: while a file is dragged it must not swallow the drop
 addEventListener('dragenter',()=>{$('view').style.pointerEvents='none';}); addEventListener('dragover',e=>e.preventDefault());
 addEventListener('dragleave',e=>{ if(!e.relatedTarget) $('view').style.pointerEvents=''; });

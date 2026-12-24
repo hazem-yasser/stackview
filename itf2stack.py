@@ -33,13 +33,21 @@ NUM = r"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)"
 
 def parse_itf(text: str):
     """Return (items, vias). items: [(kind, name, thickness, measured_from)] top-down."""
-    items = []
-    for m in re.finditer(rf"^\s*(DIELECTRIC|CONDUCTOR)\s+(\S+)\s*\{{\s*THICKNESS\s*=\s*{NUM}([^\n]*)",
-                         text, re.M):
-        mf = re.search(r"MEASURED_FROM\s*=\s*(\w+)", m.group(4))
-        items.append((m.group(1), m.group(2), float(m.group(3)), mf.group(1) if mf else None))
-    vias = [(m.group(1), m.group(2), m.group(3)) for m in
-            re.finditer(r"^\s*VIA\s+(\S+)\s*\{\s*FROM\s*=\s*(\S+)\s+TO\s*=\s*(\S+)", text, re.M)]
+    text = re.sub(r"\$[^\n]*", "", text)                    # comments
+    heads = list(re.finditer(r"^\s*(DIELECTRIC|CONDUCTOR|VIA)\s+(\S+?)\s*\{", text, re.M))
+    items, vias = [], []
+    for m, nxt in zip(heads, [*heads[1:], None]):
+        body = text[m.end():nxt.start() if nxt else len(text)]
+        while re.search(r"\{[^{}]*\}", body):               # tables inside the block hold other numbers
+            body = re.sub(r"\{[^{}]*\}", "", body)
+        body = body.split("}")[0]
+        get = lambda key, val: (re.search(rf"\b{key}\s*=\s*{val}", body) or [None, None])[1]
+        if m[1] == "VIA":
+            frm, to = get("FROM", r"(\S+)"), get("TO", r"(\S+)")
+            if frm and to:
+                vias.append((m[2], frm, to))
+        elif (t := get("THICKNESS", NUM)) is not None:
+            items.append((m[1], m[2], float(t), get("MEASURED_FROM", r"(\w+)")))
     if not items:
         raise SystemExit("no DIELECTRIC/CONDUCTOR lines found: is this an ITF file?")
     return items, vias
@@ -55,6 +63,8 @@ def cross_section(items) -> dict[str, tuple[float, float, str]]:
         elif mf == "TOP_OF_CHIP":
             pos[name] = (z, z, "conformal")              # liner: no height in this model
         else:
+            if mf and mf not in pos:
+                raise SystemExit(f"{name} is measured from {mf}, which is not below it in the ITF")
             bottom = pos[mf][1] if mf else z
             pos[name] = (bottom, bottom + t, "dielectric")
             z = bottom + t
@@ -136,6 +146,92 @@ def build_stack(map_path: Path) -> tuple[dict, dict]:
         "ignore": mp.get("ignore", []),
     }
     return stack, {k: (round(b - origin, 4), round(t - origin, 4), kind) for k, (b, t, kind) in pos.items()}
+
+
+# --------------------------------------------------------------------------- used by the app
+def plain(name: str) -> str:
+    """The same layer has many names: metal1, MET1 and M1 all become "m1"."""
+    n = re.sub(r"[^a-z0-9]", "", name.lower())
+    if re.fullmatch(r"(od|aa|active|diff|diffusion|tap|ndiff|pdiff|nsd|psd)", n):
+        return "diff"
+    if re.fullmatch(r"(po|poly|gate|gc|polysilicon)", n):
+        return "poly"
+    if re.fullmatch(r"(li|li1|locali|local)", n):
+        return "li"
+    m = re.fullmatch(r"(?:m|me|met|metal)(\d+)", n)
+    return f"m{m[1]}" if m else n
+
+
+def read_itf(text: str, stack: dict, used: set[str]) -> dict:
+    """What the ITF holds, and a first guess of which ITF layer is which layer of the stack."""
+    items, _ = parse_itf(text)
+    pos = cross_section(items)
+    cond = [(n, *pos[n][:2]) for k, n, *_ in reversed(items) if k == "CONDUCTOR"]
+    if not cond:
+        raise SystemExit("this ITF has no CONDUCTOR lines")
+    guess = {plain(n): n for n, *_ in cond}
+    tech = re.search(r"^\s*TECHNOLOGY\s*=\s*(\S+)", text, re.M)
+    return {"technology": tech[1] if tech else "",
+            "conductors": [{"name": n, "thickness": round(t - b, 4)} for n, b, t in cond],
+            "layers": [{"name": l["name"], "used": l["name"] in used, "guess": guess.get(plain(l["name"]), "")}
+                       for l in stack["layers"] if l.get("kind", "metal") not in ("via", "region", "well")]}
+
+
+def apply_itf(text: str, stack: dict, chosen: dict[str, str], used: set[str], title: str) -> dict:
+    """A copy of `stack` with the ITF heights. Its colours, GDS numbers and assumed layers stay.
+    Layers with no ITF layer are left out: an old height beside new ones would be wrong."""
+    items, _ = parse_itf(text)
+    pos = cross_section(items)
+    names = {n for k, n, *_ in items if k == "CONDUCTOR"}
+    old = {l["name"]: l for l in stack["layers"]}
+    solid = [n for n, l in old.items() if l.get("kind", "metal") not in ("via", "region", "well")]
+    chosen = {n: c for n, c in chosen.items() if n in solid and c}
+    if bad := sorted(set(chosen.values()) - names):
+        raise ValueError(f"not in the ITF: {', '.join(bad)}")
+    if missing := [n for n in solid if n in used and n not in chosen]:
+        raise ValueError(f"choose an ITF layer for {', '.join(missing)}: this layout uses it")
+    if not chosen:
+        raise ValueError("choose at least one ITF layer")
+    # keep z = 0 where the stack has it: line up the top of the diffusion, else the lowest layer
+    diff = next((n for n in chosen if old[n].get("kind") == "diffusion"), None)
+    low = diff or min(chosen, key=lambda n: pos[chosen[n]][0])
+    origin = pos[chosen[low]][1] - old[low]["z"] - old[low]["thickness"] if diff else pos[chosen[low]][0] - old[low]["z"]
+    out, gone = [], {n for n in solid if n not in chosen}
+    for l in stack["layers"]:
+        l = dict(l)
+        n, kind = l["name"], l.get("kind", "metal")
+        if n in gone:
+            continue
+        if n in chosen:
+            b, t, _ = pos[chosen[n]]
+            l.update(z=round(b - origin, 6), thickness=round(t - b, 6))
+            l.pop("assumed", None)
+            if "cut_by" in l:
+                l["cut_by"] = [c for c in l["cut_by"] if c not in gone]
+        elif kind == "via":
+            l["land_on"] = sorted((x for x in l["land_on"] if x not in gone), key=lambda x: -pos[chosen[x]][0])
+            if not l["land_on"] or l["to"] in gone:
+                continue
+        elif kind == "region":
+            r = dict(l["region"])
+            base = [r["base"]] if isinstance(r.get("base", "bbox"), str) and r.get("base", "bbox") != "bbox" else r.get("base", "bbox")
+            if base != "bbox":
+                r["base"] = [x for x in base if x not in gone]
+                if not r["base"]:
+                    continue
+            if set(r.get("and", [])) & gone:
+                continue
+            r["minus"] = [x for x in r.get("minus", []) if x not in gone]
+            l["region"] = r
+            if diff and l["thickness"] != "auto" and abs(l["z"] + l["thickness"] - old[diff]["z"]) < 1e-6:
+                b = round(pos[chosen[diff]][0] - origin, 6)       # silicon that ends under the diffusion
+                if b - l["z"] <= 0:
+                    continue
+                l["thickness"] = round(b - l["z"], 6)
+        out.append(l)
+    return {**stack, "name": title, "layers": out, "from_app": True,
+            "note": "Made in the app from an ITF file. It may hold real heights from a PDK: keep it private. "
+                    "Wells, substrate and trench are not in an ITF, so their depths are still assumed."}
 
 
 def main(argv=None) -> int:
