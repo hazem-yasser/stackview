@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>stackview studio</title><link rel="icon" href="data:,">
+<style>
+ :root{--bg:#f4f4f2;--line:#d8d8d3;--muted:#6f6f6a;--ink:#222;--hi:#ffe9a8;--acc:#1f5fbf}
+ *{box-sizing:border-box} body{margin:0;height:100vh;display:grid;grid-template-columns:250px 1fr 340px;grid-template-rows:44px 1fr;font:13px system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+ header{grid-column:1/4;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--line);background:#fff}
+ header b{font-size:15px} header .sp{flex:1} #title{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ aside{overflow:auto;background:#fff;padding:12px} #left{border-right:1px solid var(--line)} #right{border-left:1px solid var(--line);display:flex;flex-direction:column;padding:0;overflow:hidden}
+ h3{font-size:12px;margin:16px 0 6px;color:var(--muted);font-weight:600} #left>h3:first-child{margin-top:0}
+ button,select,input{font:inherit} button{padding:5px 10px;border:1px solid #c4c4be;border-radius:5px;background:#fafaf8;cursor:pointer;text-align:left}
+ button:hover{background:#efefeb} button.on{background:var(--hi);border-color:#d9a400} button.main{background:var(--acc);border-color:var(--acc);color:#fff;text-align:center}
+ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+ .col{display:flex;flex-direction:column;gap:5px} select{width:100%;padding:4px} label.f{display:block;margin:8px 0 2px}
+ #drop{border:2px dashed #c4c4be;border-radius:8px;padding:12px;text-align:center;color:var(--muted);margin-top:6px}
+ main{position:relative;min-width:0} iframe{border:0;width:100%;height:100%;display:block}
+ #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);background:var(--bg);text-align:center} #empty h1{margin:0;color:var(--ink);font-size:24px}
+ #busy{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#222;color:#fff;border-radius:5px;padding:5px 12px;display:none}
+ .tabs{display:flex;border-bottom:1px solid var(--line);flex:none} .tabs button{flex:1;border:0;border-radius:0;background:none;padding:10px 2px;text-align:center;color:var(--muted);border-bottom:2px solid transparent}
+ .tabs button.on{color:var(--ink);font-weight:600;border-bottom-color:var(--acc);background:none}
+ .pane{padding:12px;overflow:auto;flex:1;display:none} .pane.on{display:block}
+ table{border-collapse:collapse;width:100%;font-size:12px} th{text-align:left;color:var(--muted);font-weight:600;position:sticky;top:-12px;background:#fff} th,td{padding:4px 5px;border-bottom:1px solid #eee;vertical-align:top} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+ tr.pick{cursor:pointer} tr.pick:hover{background:#f3f3ef} tr.off{color:#8a8a85} tr.sel{background:var(--hi)!important} td.w{word-break:break-word}
+ p.note{color:var(--muted);margin:4px 0 10px;line-height:1.45} .big{font-size:26px;font-weight:600;margin:8px 0 0} .warn{background:#fff4d6;border:1px solid #e6c866;border-radius:6px;padding:8px;margin:8px 0;line-height:1.4}
+ .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px} .pr{display:grid;grid-template-columns:62px 1fr;gap:6px;align-items:center;padding:1px 0} .pr input{width:100%;padding:3px 5px}
+ .sl{margin:8px 0} .sl div{display:flex;justify-content:space-between} .sl input{width:100%} input[type=search]{width:100%;padding:5px;margin-bottom:6px}
+ #toast{position:fixed;right:354px;bottom:16px;max-width:420px;background:#222;color:#fff;padding:9px 13px;border-radius:6px;display:none;line-height:1.4;z-index:9} #toast button{margin-left:8px;padding:2px 8px}
+</style></head><body>
+<header><b>stackview studio</b><span id="title"></span><span class="sp"></span>
+ <span id="tools" hidden><button data-do="iso">3D</button> <button data-do="top">Top</button> <button data-do="section">Cross-section</button> <button data-do="build">Build up</button> <button data-do="measure">Measure</button> <button data-do="clear">Clear</button></span> <button id="panelb" disabled>Layers and cut</button></header>
+<aside id="left">
+ <h3>Open a layout</h3>
+ <div class="col"><button class="main" id="openb">Open GDS file</button><input type="file" id="file" accept=".gds,.gds2,.gdsii" hidden></div>
+ <div id="drop">or drop a .gds file anywhere</div>
+ <div id="docopts" hidden><label class="f" for="cell">Cell</label><select id="cell"></select>
+  <label class="f" for="stack">Layer heights (stack)</label><select id="stack"></select></div>
+ <h3>Examples</h3><div class="col" id="examples"></div>
+ <h3>Device lab</h3><div class="col" id="lab"></div>
+ <div id="labform"></div>
+</aside>
+<main><iframe id="view" title="3D view"></iframe>
+ <div id="empty"><h1>See a layout in 3D</h1><div>Open a GDS file, pick an example, or build a device.</div></div><div id="busy">Working</div></main>
+<aside id="right"><div class="tabs" role="tablist"></div>
+ <div class="pane" id="p-devices"></div><div class="pane" id="p-nets"></div><div class="pane" id="p-res"></div><div class="pane" id="p-layers"></div><div class="pane" id="p-diff"></div><div class="pane" id="p-export"></div></aside>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let DOC=null, START=null, probes=[], labKey=null, labVals={}, busyN=0, tab='devices';
+const say=(t,path)=>{ const b=$('toast'); b.textContent=t; if(path){ const k=document.createElement('button'); k.textContent='Show file'; k.onclick=()=>api('reveal',{path}); b.appendChild(k);} b.style.display='block'; clearTimeout(say.t); say.t=setTimeout(()=>b.style.display='none',path?9000:6000); };
+async function api(what, body, raw){ busyN++; $('busy').style.display='block';
+  try { const r=await fetch(what,{method:'POST',body:raw||JSON.stringify(body||{})}), j=await r.json(); if(j.error) throw new Error(j.error); return j; }
+  catch(e){ say(e.message==='Failed to fetch'||e.message==='Load failed'?'The app\'s engine has stopped. Close the app and open it again.':e.message); return null; }
+  finally { if(!--busyN) $('busy').style.display='none'; } }
+const send=m=>$('view').contentWindow.postMessage(m,'*');
+
+// ---- tabs
+const TABS={devices:'Devices',nets:'Nets',res:'Resistance',layers:'Layers',diff:'Compare',export:'Export'};
+document.querySelector('.tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button role="tab" data-t="${k}">${v}</button>`).join('');
+document.querySelector('.tabs').style.fontSize='12px';
+function showTab(t){ tab=t; for(const b of document.querySelectorAll('.tabs button')){ b.classList.toggle('on',b.dataset.t===t); b.setAttribute('aria-selected',b.dataset.t===t);} for(const k in TABS) $('p-'+k).classList.toggle('on',k===t); if(t!=='res') setProbes([]); }
+document.querySelector('.tabs').onclick=e=>{ if(e.target.dataset.t) showTab(e.target.dataset.t); };
+
+// ---- opening
+function show(d, fromLab){ if(!d) return; DOC=d; $('empty').style.display='none'; $('view').src='view/'+d.id+'#app'; $('panelb').disabled=false; $('tools').hidden=false; panelOn=false; $('panelb').classList.remove('on');
+  $('title').textContent=`${d.title}  ·  ${d.cell}  ·  ${d.bbox?(d.bbox[2]-d.bbox[0]).toFixed(2)+' × '+(d.bbox[3]-d.bbox[1]).toFixed(2)+' µm':''}  ·  ${d.seconds} s`;
+  if(!fromLab){ labKey=null; $('labform').innerHTML=''; for(const b of $('lab').children) b.classList.remove('on'); }
+  $('docopts').hidden=!!fromLab; $('cell').innerHTML=d.cells.map(c=>`<option${c===d.cell?' selected':''}>${esc(c)}</option>`).join('');
+  $('stack').innerHTML=START.stacks.map(s=>`<option value="${esc(s.file)}"${s.file===d.stack?' selected':''}>${esc(s.name)}${s.private?' (private)':''}</option>`).join('');
+  probes=[]; drawDevices(); drawNets(); drawRes(); drawLayers(); drawDiff(null); drawExport(); if(!fromLab) showTab(d.devices.length?'devices':'nets');
+  const u=Object.keys(d.unknown); if(u.length) say(`Not drawn, because the stack does not list them: ${u.slice(0,8).join(', ')}${u.length>8?' and more':''}`); }
+async function openFile(f){ if(f) show(await api('open?name='+encodeURIComponent(f.name),null,f)); }
+$('openb').onclick=()=>$('file').click(); $('file').onchange=e=>{ openFile(e.target.files[0]); e.target.value=''; };
+const reopen=async()=>show(await api('reopen',{id:DOC.id,cell:$('cell').value,stack:$('stack').value}));
+$('cell').onchange=reopen; $('stack').onchange=reopen;
+// the 3D view is a separate page: while a file is dragged it must not swallow the drop
+addEventListener('dragenter',()=>{$('view').style.pointerEvents='none';}); addEventListener('dragover',e=>e.preventDefault());
+addEventListener('dragleave',e=>{ if(!e.relatedTarget) $('view').style.pointerEvents=''; });
+addEventListener('drop',e=>{ e.preventDefault(); $('view').style.pointerEvents=''; openFile(e.dataTransfer.files[0]); });
+window.openPath=async p=>show(await api('path',{path:p}));          // called by the Mac app
+$('tools').onclick=e=>{ if(e.target.dataset.do){ send({stackview:'do',what:e.target.dataset.do}); $('view').focus(); } };
+let panelOn=false; $('panelb').onclick=()=>{ panelOn=!panelOn; $('panelb').classList.toggle('on',panelOn); send({stackview:'panel',on:panelOn}); };
+
+// ---- devices, nets, layers
+function mark(tr){ for(const x of document.querySelectorAll('tr.sel')) x.classList.remove('sel'); tr?.classList.add('sel'); }
+function drawDevices(){ const real=DOC.devices.filter(d=>!d.off), n=DOC.devices.reduce((a,d)=>a+d.fingers,0);
+  $('p-devices').innerHTML=DOC.devices.length?`<p class="note">A transistor is found wherever poly crosses the active area. ${n} fingers in ${DOC.devices.length} groups, ${real.length} of them working devices. The grey rows are tied off, like dummies. Click a row to see it.</p>
+   <table><tr><th>Type</th><th class="n">W total</th><th class="n">L</th><th class="n">Fingers</th><th>Gate, then source / drain</th></tr>${DOC.devices.map(d=>`<tr class="pick${d.off?' off':''}" data-i="${d.id}"><td>${d.type}</td><td class="n">${d.W}</td><td class="n">${d.L}</td><td class="n">${d.fingers}</td><td class="w"><b>${esc(d.gate)}</b><br>${d.sd.map(esc).join(' / ')}</td></tr>`).join('')}</table>`
+   :'<p class="note">No transistors in this layout.</p>'; }
+$('p-devices').onclick=e=>{ const tr=e.target.closest('tr.pick'); if(!tr) return; mark(tr); const d=DOC.devices.find(x=>x.id==tr.dataset.i); send({stackview:'select',net:d.gate}); send({stackview:'boxes',boxes:d.boxes}); };
+function drawNets(){ $('p-nets').innerHTML=`<input type="search" id="nq" placeholder="Find a net" aria-label="Find a net"><div id="ntab"></div>`; $('nq').oninput=netRows; netRows(); }
+function netRows(){ const q=$('nq').value.toLowerCase(), r=DOC.nets.filter(n=>(q||n.named)&&n.net.toLowerCase().includes(q)).slice(0,300);
+  $('ntab').innerHTML=`<table><tr><th>Net</th><th class="n">Shapes</th><th class="n">Vias</th><th class="n">Metal µm²</th></tr>${r.map(n=>`<tr class="pick" data-n="${esc(n.net)}"><td class="w"><b>${esc(n.net)}</b><br>${n.layers.join(', ')}</td><td class="n">${n.shapes}</td><td class="n">${n.vias}</td><td class="n">${n.metal.toFixed(2)}</td></tr>`).join('')}</table>`; }
+$('p-nets').onclick=e=>{ const tr=e.target.closest('tr.pick'); if(tr){ mark(tr); send({stackview:'boxes',boxes:[]}); send({stackview:'select',net:tr.dataset.n}); } };
+function drawLayers(){ $('p-layers').innerHTML=`<p class="note">Density is the layer's area divided by the box around the whole layout.</p><table><tr><th>Layer</th><th class="n">Shapes</th><th class="n">Area µm²</th><th class="n">Density</th></tr>${DOC.layers.map(l=>`<tr><td>${esc(l.layer)}</td><td class="n">${l.shapes}</td><td class="n">${l.area}</td><td class="n">${l.density}%</td></tr>`).join('')}</table>`; }
+
+// ---- resistance
+const rkey=()=>'resist:'+DOC.stack;
+function drawRes(){ let v={}; try{ v=JSON.parse(localStorage.getItem(rkey()))||{}; }catch{}
+  const r=DOC.resist||{}, val=(g,k,d)=>v[g]?.[k]??r[g]?.[k]??d;
+  $('p-res').innerHTML=`<p class="note">Click two points on the same net, on metal or poly. The answer is an estimate from the drawn shapes. It is not PEX.</p><div id="rout"></div>
+   <h3>Sheet resistance, ohm per square</h3>${DOC.wires.map(k=>`<label class="pr"><span>${esc(k)}</span><input data-g="sheet" data-k="${esc(k)}" inputmode="decimal" value="${val('sheet',k,0.1)}"></label>`).join('')}
+   <h3>One via or contact, ohm</h3>${DOC.vias.map(k=>`<label class="pr"><span>${esc(k)}</span><input data-g="via" data-k="${esc(k)}" inputmode="decimal" value="${val('via',k,2)}"></label>`).join('')}
+   <p class="note">${r.source?'Start values: '+esc(r.source)+'.':'These are placeholders. Type the values of your process.'} Your changes are remembered.</p>`; probeText(); }
+const rvals=()=>{ const o={sheet:{},via:{}}; for(const i of $('p-res').querySelectorAll('input')) o[i.dataset.g][i.dataset.k]=+i.value||0; return o; };
+$('p-res').onchange=()=>{ localStorage.setItem(rkey(),JSON.stringify(rvals())); if(probes.length===2) solve(); };
+function setProbes(p){ probes=p; if(DOC){ send({stackview:'marks',marks:p.map(q=>[q.x,q.y,q.z])}); probeText(); } }
+function probeText(t){ const b=$('rout'); if(b) b.innerHTML=t||(probes.length===1?`<p>Point 1: ${esc(probes[0].layer)} on <b>${esc(probes[0].net)}</b>. Now click point 2.</p>`:'<p>Click point 1 in the 3D view.</p>'); }
+async function solve(){ const [a,b]=probes, r=await api('resistance',{id:DOC.id,a,b,...rvals()}); if(!r){ setProbes([]); return; }
+  probeText(`<div class="big">${r.ohm<100?r.ohm.toFixed(2):r.ohm.toPrecision(4)} ohm</div><p>between point 1 (${esc(a.layer)}) and point 2 (${esc(b.layer)}) on <b>${esc(r.net)}</b></p><p class="note">${r.cells} cells of ${r.cell_um} µm, ${r.vias} vias and contacts. Click again to start over.</p>`); }
+
+// ---- compare
+function drawDiff(r, name){ const ch=r?r.layers.filter(l=>l.removed||l.added):[];
+  $('p-diff').innerHTML=`<p class="note">Compare the open layout with another version of it, layer by layer.</p><button id="diffb">Choose the older GDS file</button><input type="file" id="difff" accept=".gds,.gds2,.gdsii" hidden>`+(r?(r.same?`<p class="big">No difference</p><p>${esc(name)} (${esc(r.old)}) and ${esc(r.new)} have the same shapes on all ${r.layers.length} layers.</p>`
+   :`<p>${ch.length} of ${r.layers.length} layers changed between ${esc(name)} and the open layout. Click a row to see where.</p><table><tr><th>GDS layer</th><th class="n">Removed</th><th class="n">Added</th><th class="n">Area µm²</th></tr>${ch.map((l,i)=>`<tr class="pick" data-i="${i}"><td>${esc(l.name)} ${l.gds}</td><td class="n">${l.removed}</td><td class="n">${l.added}</td><td class="n">${l.area}</td></tr>`).join('')}</table>`):'');
+  $('diffb').onclick=()=>$('difff').click(); $('difff').onchange=async e=>{ const f=e.target.files[0]; if(!f) return; const b=new Uint8Array(await f.arrayBuffer()); let s=''; for(let i=0;i<b.length;i+=32768) s+=String.fromCharCode(...b.subarray(i,i+32768)); const o=await api('compare',{id:DOC.id,name:f.name,data:btoa(s)}); if(o) drawDiff(o,f.name); };
+  $('p-diff').onclick=e=>{ const tr=e.target.closest('tr.pick'); if(tr){ mark(tr); const l=ch[tr.dataset.i]; send({stackview:'boxes',boxes:[...l.removed_boxes,...l.added_boxes]}); } }; }
+
+// ---- export
+function drawExport(){ const F={html:'3D page (.html), opens in any browser',glb:'3D model (.glb) for Blender or PowerPoint',stl:'3D print (.stl)',png:'Picture (.png), 3D and top view',gds:'GDS file'};
+  $('p-export').innerHTML=`${DOC.private?'<div class="warn">This stack holds real heights from a PDK. Keep the box below ticked for any file you give to someone else.</div>':''}
+   <label><input type="checkbox" id="neu"${DOC.private?' checked':''}> Use made-up heights, safe to share</label><div class="col" style="margin-top:10px">${Object.entries(F).map(([k,v])=>`<button data-f="${k}">${v}</button>`).join('')}</div>
+   <p class="note" style="margin-top:12px">Files go to ${esc(START.exports)}. An older file is never replaced. The heights option does not change the GDS file.</p>`;
+  $('p-export').onclick=async e=>{ const f=e.target.dataset.f; if(!f) return; const r=await api('export',{id:DOC.id,format:f,neutral:$('neu').checked}); if(r) say('Saved '+r.path.split('/').pop(),r.path); }; }
+
+// ---- device lab
+function labForm(){ const d=START.lab[labKey]; $('labform').innerHTML=`<h3>${esc(d.title)}</h3>`+d.params.map(p=>p.options?`<label class="f">${esc(p.label)}<select data-k="${p.k}">${p.options.map(o=>`<option${o===labVals[p.k]?' selected':''}>${esc(o)}</option>`).join('')}</select></label>`
+   :`<div class="sl"><div><label for="l-${p.k}">${esc(p.label)}</label><span id="v-${p.k}">${labVals[p.k]}</span></div><input type="range" id="l-${p.k}" data-k="${p.k}" min="${p.min}" max="${p.max}" step="${p.step}" value="${labVals[p.k]}"></div>`).join('')+`<div id="facts"></div>`+d.notes.map(n=>`<p class="note">${esc(n)}</p>`).join('')+'<p class="note">Sizes are in µm. The process here is made up for teaching.</p>'; }
+let labT=0, labSeq=0;
+async function labBuild(){ const n=++labSeq, d=await api('device',{device:labKey,params:labVals}); if(!d||n!==labSeq||!labKey) return; const keep=tab; show(d,true); showTab(keep);
+  $('facts').innerHTML=`<table>${Object.entries(d.facts).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`; }
+$('labform').oninput=e=>{ const k=e.target.dataset.k; if(!k) return; labVals[k]=e.target.type==='range'?+e.target.value:e.target.value; if($('v-'+k)) $('v-'+k).textContent=labVals[k]; clearTimeout(labT); labT=setTimeout(labBuild,220); };
+function labOpen(k){ labKey=k; labVals=Object.fromEntries(START.lab[k].params.map(p=>[p.k,p.v])); for(const b of $('lab').children) b.classList.toggle('on',b.dataset.k===k); labForm(); labBuild(); }
+
+// ---- messages from the 3D view
+addEventListener('message',async e=>{ const m=e.data; if(!m||e.source!==$('view').contentWindow) return;
+  if(m.stackview==='save'){ const r=await api('save',{name:m.name,url:m.url}); if(r) say('Saved '+r.path.split('/').pop(),r.path); }
+  if(m.stackview==='picked'&&tab==='res'){ if(m.kind!=='metal'&&m.kind!=='poly'){ say('Click a metal or poly shape, not '+m.layer+'.'); return; }
+    if(probes.length===1&&probes[0].net!==m.net){ say('Point 2 is on another net. Both points must be on '+probes[0].net+'.'); return; }
+    setProbes(probes.length===1?[probes[0],m]:[m]); if(probes.length===2) solve(); } });
+
+fetch('start').then(r=>r.json()).then(s=>{ START=s; $('examples').innerHTML=s.examples.map(n=>`<button>${esc(n)}</button>`).join(''); $('examples').onclick=async e=>{ if(e.target.tagName==='BUTTON') show(await api('example',{name:e.target.textContent})); };
+  $('lab').innerHTML=Object.entries(s.lab).map(([k,v])=>`<button data-k="${k}">${esc(v.title)}</button>`).join(''); $('lab').onclick=e=>{ if(e.target.dataset.k) labOpen(e.target.dataset.k); };
+  showTab('devices'); for(const k in TABS) $('p-'+k).innerHTML='<p class="note">Open a layout first.</p>'; window.studioReady=true;
+  const p=decodeURIComponent(location.hash.slice(1)); if(p){ history.replaceState(null,'','.'); openPath(p); } });
+</script></body></html>

@@ -4,21 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stackview"
-version = "0.5.0"
+version = "1.0.0"
 description = "Deterministic GDSII to 3D model tool with a self-contained web viewer"
 requires-python = ">=3.10"
 license = {text = "MIT"}
-dependencies = ["gdstk>=0.9", "numpy", "mapbox-earcut", "trimesh", "matplotlib"]
+dependencies = ["gdstk>=0.9", "numpy", "mapbox-earcut", "trimesh", "matplotlib", "scipy"]
 
 [project.optional-dependencies]
 test = ["pytest"]
 
 [project.scripts]
 stackview = "stackview:main"
+stackview-studio = "studio:main"
 itf2stack = "itf2stack:main"
 
 [tool.setuptools]
-py-modules = ["stackview", "itf2stack"]
+py-modules = ["stackview", "itf2stack", "analysis", "devicelab", "studio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

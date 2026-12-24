@@ -1,24 +1,43 @@
 # stackview
 
-**Turn a GDSII layout into a 3D model you can spin, cut, measure and click on, in one command, with no CAD tool.**
+**See a chip layout in 3D. Open a GDSII file, then turn it, cut it, trace its nets and measure it. No CAD tool needed.**
 
-```bash
-stackview my_layout.gds --open
-```
+![stackview studio with a SKY130 clock divider](docs/demo/studio.gif)
 
-stackview reads a GDS file and a small JSON *process stack* (the height and thickness of each layer). It writes:
+The video above, in better quality: [studio.mp4](docs/demo/studio.mp4). You can also try the 3D view in your browser, with nothing to install: **[live demo](https://hazem-yasser.github.io/stackview/docs/demo/div2_sky130/)**.
 
-| File | What it is |
+## Start the app
+
+You need [Python 3.10 or newer](https://www.python.org/downloads/). Download this repository (Code, then Download ZIP), unpack it, and:
+
+| Computer | Do this |
 |---|---|
-| `.html` | A self-contained 3D viewer. It is one file, works offline and needs no install, so you can mail it to anyone. |
-| `.glb` | glTF 2.0, with one coloured mesh per layer, for Blender, PowerPoint or any 3D app |
-| `.obj` + `.mtl`, `.stl` | for other 3D tools and 3D printing |
-| `.png` | a 3D view plus a top view with cell outlines, for reports |
-| `.report.json` | what was drawn, ignored or unknown, sub-cells, nets and the SHA-256 of every output |
+| Windows | double-click `Start on Windows.bat` |
+| macOS | right-click `Start on Mac.command`, then Open |
+| Linux | run `./start_on_linux.sh` |
 
-The same GDS and the same stack always give **byte-identical** files.
+If macOS blocks the file, or for any system, this does the same in a terminal: `python3 start.py`.
 
-![SKY130 divide-by-4 in stackview](docs/demo/div4_sky130.png)
+The first start downloads the Python packages into a folder inside this one. It needs the internet and takes a minute or two. Later starts need no internet. The app opens in your browser, but it runs only on your computer: your layout is not sent anywhere.
+
+On a Mac you can also build an app with its own window: `./macapp/build_app.sh`.
+
+Then click an example, or drop your own `.gds` file on the window. The full guide is [APP_GUIDE.md](APP_GUIDE.md).
+
+## What it does
+
+| Tool | What you get |
+|---|---|
+| **3D view** | click a shape to light up its whole net; hide layers, pull them apart, cut the model |
+| **Cross-section** | click two points and see the side view along that line |
+| **Build up** | the layers appear one by one, from the substrate up |
+| **Devices** | every transistor with its type, W, L, fingers and nets |
+| **Resistance** | click two points on a net to estimate the resistance between them |
+| **Compare** | what changed between two versions of a layout, layer by layer |
+| **Device lab** | build a MOSFET, resistor, MOM capacitor or inductor with sliders |
+| **Export** | a 3D page that opens in any browser, `.glb`, `.stl`, `.png` |
+
+It is for looking, checking and learning. It is **not** DRC, LVS or PEX.
 
 ## Schematic to layout: a full-custom clock divider
 
@@ -69,75 +88,41 @@ rebuild the GDS from your own SKY130 install, use
 [examples/sky130/make_div4.py](examples/sky130/make_div4.py)
 (`--pdk /path/to/sky130A` or `$PDK_ROOT`).
 
-## What you can do in the viewer
-
-- **Click any shape** to see its layer, GDS number, **net name**, the sub-cell it sits in, its size and its z range. Its whole net lights up and everything else fades.
-- **Nets panel:** search by net or pin name and click a result to light up the net.
-- **Measure (M):** click two shapes to read the distance, with dx, dy and dz in µm.
-- **Cut plane (X):** slice along x or y to see the cross-section (well, STI, gate stack, vias).
-- **Explode / z-stretch:** pull layers apart, or stretch the vertical scale.
-- **Sub-cell outlines and names:** for example `Latch #1` or `NAND #2`. Show or hide each master, or all of them.
-- **Layers panel:** show or hide each layer, or all of them. **H** hides the whole panel.
-- **Views:** **T** top, **I** 3D, **F** side, **R** reset. **S** saves a PNG that includes the labels and the ruler.
-
-The full manual, with a map of the folder, is [USAGE.md](USAGE.md).
-
-## Install
+## Use it from the terminal
 
 ```bash
-cd stackview
-python3 -m pip install -e .            # installs the commands stackview and itf2stack
+python3 -m pip install -e .
 ```
-
-This needs Python 3.10 or newer, plus `gdstk numpy mapbox-earcut trimesh matplotlib` (pip installs them). Add `pytest` to run the tests.
-
-## Use
 
 ```bash
-stackview chip.gds                                   # all formats, into out/<cell>/
-stackview chip.gds --open                            # ... and open the viewer
-stackview chip.gds --cell INV --depth 1              # a chosen cell, only 1 level down
-stackview chip.gds --bbox 0,0,5,5 --layers OD,PO,CO,M1   # crop and pick layers
-stackview chip.gds --stack stacks/mytech.json        # your own stack file (default: auto-pick)
-stackview chip.gds --hide PSUB,PSUB_BULK,STI --z-scale 2   # hide layers, stretch z
-stackview chip.gds --no-nets --no-cells              # faster, with no extra info
-stackview --help
+stackview my_layout.gds --open
 ```
+
+This writes the 3D page, the 3D models, a picture and a report. The same GDS and the same stack always give byte-identical files. Every option is in [USAGE.md](USAGE.md).
 
 ## The stack file
 
-The stack is a JSON list of layers. Every height comes from this file; nothing is guessed from the GDS.
-Without `--stack`, stackview looks at which GDS layers the file uses and picks the stack in
-`stacks/` that knows the most of them. It prints which one it picked.
+A GDS file has no heights in it. They come from a *stack*: a JSON list of layers in `stacks/`. The tool picks the stack that knows the most layers of your file, or you choose one. `sky130.json` is included. For another process, write one like this:
 
 ```json
-{"name": "M1",  "gds": [31, 0], "kind": "metal", "z": 0.29, "thickness": 0.18,
- "color": "#3a6fd8", "label_layers": [[131, 0]]},
-{"name": "VIA1","gds": [51, 0], "kind": "via", "land_on": ["M1"], "to": "M2"},
-{"name": "STI", "kind": "region", "z": -0.3, "thickness": 0.3,
- "region": {"base": "bbox", "minus": ["OD"], "minus_grow": 0.0}}
+{"name": "MET1", "gds": [68, 20], "kind": "metal", "z": 1.0499, "thickness": 0.36,
+ "color": "#3a6fd8", "label_layers": [[68, 5]]},
+{"name": "VIA", "gds": [68, 44], "kind": "via", "land_on": ["MET1"], "to": "MET2"},
+{"name": "STI", "kind": "region", "z": -0.33, "thickness": 0.33,
+ "region": {"base": "bbox", "minus": ["DIFF", "TAP"]}}
 ```
 
 - **metal / poly / diffusion / well:** a fixed z and thickness.
 - **via:** it spans from the top of the layer it lands on (the first `land_on` layer found under the via centre) to the bottom of `to`. So a contact on poly is shorter than a contact on diffusion.
 - **region:** a computed layer that is not in the GDS: substrate, STI, the silicon under the active area, or oxide. It is built with booleans: `base` (`bbox` or a layer), then `and`, then `minus`. `minus_grow` grows the subtracted shapes first. `"thickness": "auto"` fills up to the top of the drawn layers.
 - **label_layers:** the text layers that name the nets on this layer.
-- **also_gds:** more GDS numbers drawn as this layer, for example pin shapes (68/16 joins met1). Some SKY130 cells draw their power rails only on the pin layer.
+- **also_gds:** more GDS numbers drawn as this layer, for example pin shapes (68;16 joins met1). Some SKY130 cells draw their power rails only on the pin layer.
 - **cut_by:** splits the layer where another crosses it. Diffusion cut by poly gives separate source and drain nets, and a channel that belongs to no net.
 - `ignore` lists the layers to skip without warning (implants, markers). Any other unlisted layer is reported as **UNKNOWN**, so nothing is lost silently.
 
-### Make a stack from your PDK's ITF file
+If your PDK has a StarRC `.itf` file, `itf2stack` reads the thicknesses from it. See [USAGE.md](USAGE.md).
 
-If your PDK ships a StarRC `.itf` file, `itf2stack` turns its real thicknesses into a stack:
-
-```bash
-itf2stack stacks/mytech_itf_map.json --print       # check the cross-section
-itf2stack stacks/mytech_itf_map.json -o stacks/mytech.json
-```
-
-The map file says which ITF conductor and via is which GDS layer, and where z = 0 is. See [USAGE.md](USAGE.md).
-
-> A stack generated from a PDK holds PDK data. Keep it out of public repos; this repo's `.gitignore` does that.
+> A stack made from a commercial PDK holds confidential data. Name it `private_<something>.json`: git then ignores it, and the app offers made-up heights when you export.
 
 ## Nets (connectivity from geometry)
 
@@ -149,29 +134,24 @@ stackview joins shapes that touch through vias and contacts. A via joins the pie
 
 Other names found on the same net are listed as aliases. This is **not LVS**: it does not know about devices, and it treats each well as one piece, not a net. It is meant for seeing and checking, not for sign-off.
 
-## How it works
+## Speed
 
-```
-read GDS → flatten → merge each layer (boolean OR) → crop → snap to a 0.1 nm grid
-→ split into nets → triangulate (earcut) → extrude to prisms → write sorted output
-```
+Measured on an Intel Mac laptop, with a layout at 0.07 mm by 0.04 mm as the large case:
 
-The full design, its assumptions and its limits are in [DESIGN.md](DESIGN.md).
+| Layout | Triangles | Time to open | While turning |
+|---|---|---|---|
+| small block | 22 thousand | 0.5 s | 53 frames/s |
+| the same block, 25 times | 557 thousand | 12 s | 52 frames/s |
 
-## Tests
+The test setup itself could not show more than 59 frames per second. A full chip is too big: open one cell of it instead.
 
-```bash
-python3 -m pytest -q
-```
+## Tested on
 
-The tests build a small synthetic layout (`tests/make_test_gds.py`). They check the stack checks, holes in polygons, closed meshes, via landing, sub-cells, nets and pin names, `minus_grow`, cropping, and that outputs are byte-identical.
+- macOS: the app and all tests.
+- Ubuntu 24.04, starting from a clean system: `start.py`, the app's engine and all tests.
+- Windows: **not run yet**. All packages exist for Windows with Python 3.10 to 3.14. If something fails, please open an issue.
 
-## Limitations (short list)
-
-- Shapes are flat-topped prisms: no CMP dishing and no conformal dielectrics.
-- Region depths such as substrate and well depth are assumptions you set in the stack.
-- Nets are geometric only (not LVS), and wells carry no net.
-- The viewer keeps every triangle in memory. Very large layouts should be cropped with `--bbox`.
+Run the tests with `python3 -m pytest -q`. How it works inside, and its limits, are in [DESIGN.md](DESIGN.md).
 
 ## License
 

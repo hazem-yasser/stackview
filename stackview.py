@@ -8,7 +8,7 @@ each polygon straight up between z_bottom and z_top ("extrusion").
 
 Usage (see --help):
     python3 stackview.py layout.gds                       # top cell, default stack
-    python3 stackview.py layout.gds --cell Div2_top --layers OD,PO,CO,M1,VIA1,M2
+    python3 stackview.py layout.gds --cell INV --layers DIFF,POLY,LICON,LI1,MCON,MET1
     python3 stackview.py big.gds --bbox 0 0 20 20 --depth 3 --formats glb,png
 
 Outputs (next to --out prefix): .obj/.mtl, .glb, .stl, .html (3D viewer
@@ -94,7 +94,7 @@ class Stack:
 
 def load_stack(path: Path) -> Stack:
     """Read and check a stack JSON file. Fails loudly on anything inconsistent."""
-    d = json.loads(Path(path).read_text())
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
     layers = []
     for e in d["layers"]:
         kind = e.get("kind", "metal")
@@ -149,14 +149,25 @@ def load_stack(path: Path) -> Stack:
 
 
 # --------------------------------------------------------------------------- geometry (pure)
+def _shift(a: np.ndarray, k: int) -> np.ndarray:
+    """Start the ring at element k (np.roll by -k, but much faster on short arrays)."""
+    return np.concatenate((a[k:], a[:k]))
+
+
 def canonical(points: np.ndarray) -> np.ndarray:
     """Round to GRID, drop repeated/collinear points, make CCW, start at the
     lowest-left point. Same shape in -> same array out, always."""
     p = np.round(np.asarray(points, float) / GRID) * GRID
-    keep = np.any(p != np.roll(p, 1, axis=0), axis=1)
+    if len(p) == 4:           # most shapes are plain rectangles: a short way to the same answer
+        (ax, ay), (bx, by), (cx, cy), (dx, dy) = p.tolist()
+        if ax != cx and ay != cy and ((ax == bx and by == cy and cx == dx and dy == ay)
+                                      or (ay == by and bx == cx and cy == dy and dx == ax)):
+            x0, x1, y0, y1 = min(ax, cx), max(ax, cx), min(ay, cy), max(ay, cy)
+            return np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+    keep = np.any(p != _shift(p, -1), axis=1)
     p = p[keep]
     if len(p) >= 3:   # remove collinear points (common after merging rectangles)
-        a, b, c = np.roll(p, 1, 0), p, np.roll(p, -1, 0)
+        a, b, c = _shift(p, -1), p, _shift(p, 1)
         u, w = b - a, c - b
         cross = u[:, 0] * w[:, 1] - u[:, 1] * w[:, 0]
         dot = (u * w).sum(1)
@@ -168,12 +179,12 @@ def canonical(points: np.ndarray) -> np.ndarray:
     if signed_area(p) < 0:
         p = p[::-1]
     start = np.lexsort((p[:, 1], p[:, 0]))[0]
-    return np.roll(p, -start, axis=0)
+    return _shift(p, start)
 
 
 def signed_area(p: np.ndarray) -> float:
     x, y = p[:, 0], p[:, 1]
-    return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+    return 0.5 * float(np.dot(x, _shift(y, 1)) - np.dot(y, _shift(x, 1)))
 
 
 def sort_polys(polys: list[np.ndarray]) -> list[np.ndarray]:
@@ -189,11 +200,18 @@ def triangulate(p: np.ndarray) -> np.ndarray:
     return np.asarray(tri, dtype=np.int64).reshape(-1, 3)
 
 
+_BOX: list[np.ndarray] = []
+
+
 def extrude(p: np.ndarray, z0: float, z1: float) -> tuple[np.ndarray, np.ndarray]:
     """Prism from a CCW polygon. Returns (vertices (2n,3), faces (m,3)), outward normals."""
     n = len(p)
-    v = np.vstack([np.column_stack([p, np.full(n, z0)]),
-                   np.column_stack([p, np.full(n, z1)])])
+    v = np.empty((2 * n, 3))
+    v[:n, :2] = v[n:, :2] = p
+    v[:n, 2], v[n:, 2] = z0, z1
+    box = n == 4 and p[0, 1] == p[1, 1] and p[1, 0] == p[2, 0] and p[2, 1] == p[3, 1] and p[3, 0] == p[0, 0]
+    if box and _BOX:
+        return v, _BOX[0]                  # every rectangle has the same faces
     tri = triangulate(p)
     # earcut does not promise a winding; force top faces to point up (+z).
     a, b, c = p[tri[:, 0]], p[tri[:, 1]], p[tri[:, 2]]
@@ -204,7 +222,10 @@ def extrude(p: np.ndarray, z0: float, z1: float) -> tuple[np.ndarray, np.ndarray
     i = np.arange(n)
     j = (i + 1) % n
     sides = np.vstack([np.column_stack([i, j, j + n]), np.column_stack([i, j + n, i + n])])
-    return v, np.vstack([bottom, top, sides])
+    f = np.vstack([bottom, top, sides])
+    if box:
+        _BOX.append(f)
+    return v, f
 
 
 # --------------------------------------------------------------------------- GDS reading
@@ -339,12 +360,11 @@ def merge_and_crop(polys: list[np.ndarray], bbox) -> list[np.ndarray]:
     return sort_polys([canonical(p.points) for p in merged])
 
 
-def via_bottom(stack: Stack, via: Layer, poly: np.ndarray, shapes: dict[str, list]) -> float:
+def via_bottom(stack: Stack, via: Layer, poly: np.ndarray, look: dict[str, "_Lookup"]) -> float:
     """Via starts on top of the first 'land_on' layer that is under its centre."""
-    import gdstk
-    cx, cy = poly.mean(axis=0)
+    c = poly.mean(axis=0)
     for name in via.land_on:
-        if shapes.get(name) and gdstk.inside([(cx, cy)], shapes[name])[0]:
+        if name in look and look[name].find(c) is not None:
             return stack.top(name)
     return stack.top(via.land_on[-1])
 
@@ -371,6 +391,7 @@ class Model:
     cells: list[dict] = field(default_factory=list)   # sub-cell labels
     nets: list[dict] = field(default_factory=list)    # extracted nets
     pins: list = field(default_factory=list)          # top-level labels: (text, x, y, z, layer)
+    geo: dict = field(default_factory=dict)           # merged shapes + net of every piece, for analysis.py
 
 
 def region_shapes(l: Layer, shapes: dict[str, list], domain) -> list[np.ndarray]:
@@ -400,19 +421,38 @@ CONDUCTING = ("metal", "poly", "diffusion", "via")
 
 
 class _Lookup:
-    """Which polygon of a layer contains a point (bounding-box pre-filter)."""
+    """Which polygon of a layer contains a point. The shapes are filed in a grid of
+    squares, so a search looks at the few shapes near the point, not at all of them."""
     def __init__(self, polys):
         self.polys = polys
-        self.bb = (np.array([[q[:, 0].min(), q[:, 1].min(), q[:, 0].max(), q[:, 1].max()] for q in polys])
-                   if polys else np.zeros((0, 4)))
+        self.bb = [(*q.min(0).tolist(), *q.max(0).tolist()) for q in polys]
+        self.rect = [len(q) == 4 and all((q[k] == q[k - 1]).any() for k in range(4)) for q in polys]
+        self.wide, self.bins, self.step = [], {}, 1.0      # wide: shapes that cover many squares
+        if not polys:
+            return
+        b = np.array(self.bb)
+        self.step = max(float((b[:, 2:].max(0) - b[:, :2].min(0)).max()) / math.ceil(math.sqrt(len(polys))), 1e-3)
+        for i, (x0, y0, x1, y1) in enumerate(self.bb):
+            c0, r0, c1, r1 = (int(v // self.step) for v in (x0, y0, x1, y1))
+            if (c1 - c0 + 1) * (r1 - r0 + 1) > 64:
+                self.wide.append(i)
+                continue
+            for c in range(c0, c1 + 1):
+                for r in range(r0, r1 + 1):
+                    self.bins.setdefault((c, r), []).append(i)
 
     def find(self, pt) -> int | None:
         import gdstk
-        x, y = pt
-        cand = np.nonzero((self.bb[:, 0] <= x) & (x <= self.bb[:, 2]) & (self.bb[:, 1] <= y) & (y <= self.bb[:, 3]))[0]
-        for i in cand:
+        x, y = float(pt[0]), float(pt[1])
+        near = self.bins.get((int(x // self.step), int(y // self.step)), [])
+        for i in (sorted(near + self.wide) if self.wide else near):      # lowest number first
+            x0, y0, x1, y1 = self.bb[i]
+            if not (x0 <= x <= x1 and y0 <= y <= y1):
+                continue
+            if self.rect[i] and x0 < x < x1 and y0 < y < y1:
+                return i                       # well inside a plain rectangle: no need to ask gdstk
             if gdstk.inside([(x, y)], [self.polys[i]])[0]:
-                return int(i)
+                return i
         return None
 
 
@@ -545,6 +585,7 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
         domain0 = (*allp.min(0), *allp.max(0))
 
     meshes = []
+    under = {n: _Lookup(shapes[n]) for l in stack.layers if l.is_via for n in l.land_on if shapes.get(n)}
     order = sorted(stack.layers, key=lambda l: (l.is_region and l.auto_top, layer_z(stack, l)[0], l.name))
     for l in order:
         if l.is_region:
@@ -563,7 +604,7 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
         zmin, zmax = math.inf, -math.inf
         for p, net in zip(polys, pn_all):
             if l.is_via:
-                z0, z1 = via_bottom(stack, l, p, shapes), stack.bottom(l.to)
+                z0, z1 = via_bottom(stack, l, p, under), stack.bottom(l.to)
             elif l.auto_top:   # e.g. oxide: from its z up to the highest layer drawn so far
                 z0 = l.z
                 z1 = max([mm.z_range[1] for mm in meshes if not mm.layer.is_region] or [l.z])
@@ -608,7 +649,8 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
                    for t, lt, (x, y), inst in labels
                    if inst is None and lt in lab_layer
                    and (bbox is None or (bbox[0] <= x <= bbox[2] and bbox[1] <= y <= bbox[3]))})
-    return Model(cell_name, meshes, report, subcells, netlist, [list(q) for q in pins])
+    return Model(cell_name, meshes, report, subcells, netlist, [list(q) for q in pins],
+                 {"shapes": shapes, "pieces": render, "nets": pnet})
 
 
 def gds_str(l: Layer) -> str:
@@ -641,8 +683,8 @@ def write_obj(model: Model, out: Path) -> list[Path]:
         o_lines += [f"v {x:.4f} {y:.4f} {z:.4f}" for x, y, z in m.vertices]
         o_lines += [f"f {a + base} {b_ + base} {c + base}" for a, b_, c in m.faces]
         base += len(m.vertices)
-    mtl.write_text("\n".join(m_lines) + "\n")
-    obj.write_text("\n".join(o_lines) + "\n")
+    mtl.write_text("\n".join(m_lines) + "\n", encoding="utf-8")
+    obj.write_text("\n".join(o_lines) + "\n", encoding="utf-8")
     return [obj, mtl]
 
 
@@ -677,21 +719,24 @@ def write_stl(model: Model, out: Path) -> list[Path]:
     return [p]
 
 
+def b64i(a) -> str:
+    """Whole numbers as base64 int32 (little-endian): small, and quick for the browser to read."""
+    return base64.b64encode(np.rint(a).astype("<i4").tobytes()).decode()
+
+
 def write_html(model: Model, out: Path) -> list[Path]:
     """One self-contained file: plain WebGL, no internet, no libraries."""
     allv = np.vstack([m.vertices for m in model.meshes])
     data = {"cell": model.cell, "stack": model.report.get("stack", ""),
             "ztop": round(float(allv[:, 2].max()), 4), "cells": model.cells,
             "nets": [[n["name"], n["aliases"]] for n in model.nets], "pins": model.pins, "layers": [{
-        "name": m.layer.name, "gds": gds_str(m.layer),
+        "name": m.layer.name, "gds": gds_str(m.layer), "kind": m.layer.kind, "auto": m.layer.auto_top,
         "color": m.layer.color, "opacity": m.layer.opacity, "z0": m.z_range[0],
-        "v": [round(float(x), 4) for x in m.vertices.ravel()],
-        "f": [int(i) for i in m.faces.ravel()],
-        "e": [int(i) for i in m.edges.ravel()],
+        "v": b64i(m.vertices / 1e-4), "f": b64i(m.faces), "e": b64i(m.edges),      # v in 0.1 nm steps
         "pn": [int(i) for i in m.prism_net], "pc": [int(i) for i in m.prism_nv]} for m in model.meshes]}
     blob = base64.b64encode(json.dumps(data, separators=(",", ":")).encode()).decode()
     p = out.with_suffix(".html")
-    p.write_text(VIEWER.read_text().replace("__CELL__", model.cell).replace("__DATA__", blob))
+    p.write_text(VIEWER.read_text(encoding="utf-8").replace("__CELL__", model.cell).replace("__DATA__", blob), encoding="utf-8")
     return [p]
 
 
@@ -829,7 +874,7 @@ def main(argv=None) -> int:
         written += WRITERS[fmt](model, out)
     rep = out.parent / (out.name + ".report.json")
     model.report["outputs"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in written}
-    rep.write_text(json.dumps(model.report, indent=2) + "\n")
+    rep.write_text(json.dumps(model.report, indent=2) + "\n", encoding="utf-8")
     r = model.report
     print(f"cell {r['cell']}  bbox {r['bbox_um']} um")
     for k, v in r["drawn"].items():

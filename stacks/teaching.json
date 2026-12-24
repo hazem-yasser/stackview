@@ -1,0 +1,25 @@
+{
+ "name": "teaching",
+ "note": "Made-up layers and round heights for the device lab. Not a real process.",
+ "resist": {"source": "round teaching values", "sheet": {"POLY": 10, "M1": 0.1, "M2": 0.1, "M3": 0.1, "MTOP": 0.02}, "via": {"CONT": 10, "V1": 2, "V2": 2, "VT": 0.5}},
+  "units": "um", "unknown_layers": "warn", "region_margin": 0.4,
+ "layers": [
+  {"name":"NWELL","gds":[201,0],"kind":"well","z":-1.0,"thickness":0.8,"color":"#7bc47b"},
+  {"name":"DIFF","gds":[202,0],"kind":"diffusion","z":-0.1,"thickness":0.1,"color":"#2e8b2e","label_layers":[[202,5]],"cut_by":["POLY"]},
+  {"name":"POLY","gds":[203,0],"kind":"poly","z":0.02,"thickness":0.15,"color":"#d9302c","label_layers":[[203,5]]},
+  {"name":"SALBLK","gds":[204,0],"kind":"marker","z":0.18,"thickness":0.04,"color":"#e8c547","opacity":0.55},
+  {"name":"CONT","gds":[205,0],"kind":"via","land_on":["POLY","DIFF"],"to":"M1","color":"#3a3a3a"},
+  {"name":"M1","gds":[206,0],"kind":"metal","z":0.5,"thickness":0.2,"color":"#3a6fd8","label_layers":[[206,5]]},
+  {"name":"V1","gds":[207,0],"kind":"via","land_on":["M1"],"to":"M2","color":"#4a4a4a"},
+  {"name":"M2","gds":[208,0],"kind":"metal","z":0.9,"thickness":0.2,"color":"#d454b4","label_layers":[[208,5]]},
+  {"name":"V2","gds":[209,0],"kind":"via","land_on":["M2"],"to":"M3","color":"#4a4a4a"},
+  {"name":"M3","gds":[210,0],"kind":"metal","z":1.3,"thickness":0.2,"color":"#33b5b5","label_layers":[[210,5]]},
+  {"name":"VT","gds":[211,0],"kind":"via","land_on":["M3"],"to":"MTOP","color":"#4a4a4a"},
+  {"name":"MTOP","gds":[212,0],"kind":"metal","z":2.0,"thickness":0.9,"color":"#e0a030","label_layers":[[212,5]]},
+  {"name":"PSUB","kind":"region","region":{"base":"bbox","minus":["NWELL"]},"z":-1.0,"thickness":0.8,"color":"#9c8a78"},
+  {"name":"PSUB_BULK","kind":"region","region":{"base":"bbox"},"z":-1.8,"thickness":0.8,"color":"#9c8a78"},
+  {"name":"STI","kind":"region","region":{"base":"bbox","minus":["DIFF"]},"z":-0.2,"thickness":0.2,"color":"#cfdbe6"},
+  {"name":"OXIDE","kind":"region","region":{"base":"bbox"},"z":0.0,"thickness":"auto","color":"#a9c8e8","opacity":0.12,"render":false}
+ ],
+ "ignore": []
+}

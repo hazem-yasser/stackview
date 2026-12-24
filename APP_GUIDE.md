@@ -1,0 +1,88 @@
+# stackview studio: how to use the app
+
+## Start it
+
+| Computer | Do this |
+| --- | --- |
+| Windows | double-click `Start on Windows.bat` |
+| macOS | right-click `Start on Mac.command`, then Open |
+| Linux | run `./start_on_linux.sh` |
+
+If macOS blocks the file, open Terminal in this folder and run `python3 start.py`. That works on every system.
+
+You need Python 3.10 or newer. The first start needs the internet, because it downloads the packages into `.venv/` in this folder. The app opens in your browser. Keep the small terminal window open while you use it.
+
+**A Mac app with its own window.** Run this once, and again if you move the folder. It needs Apple's command line tools (`xcode-select --install`).
+
+```bash
+./macapp/build_app.sh
+```
+
+Then double-click **Stackview Studio.app**. You can also right-click a `.gds` file, choose Open With, then Stackview Studio.
+
+**Copying it to another computer.** Copy the whole folder without `.venv/` and without the `.app`. Files that start with `private_` are not on GitHub, so copy them yourself if you need them.
+
+## Get a GDS out of Virtuoso
+
+In the CIW: File, Export, Stream. Choose the library, the top cell and the layout view, then Translate. Copy the `.gds` file to your computer.
+
+## Open a layout
+
+Click **Open GDS file**, or drop the file on the window. Two lists then appear:
+
+- **Cell**: which cell of the file to show.
+- **Layer heights (stack)**: the file that gives each layer its height and thickness. The app picks the one that fits best. A GDS file has no heights in it.
+
+## Move around
+
+| To do this | Do this |
+| --- | --- |
+| Turn | drag |
+| Move sideways | shift + drag, or right-drag |
+| Zoom | scroll |
+| Select a net | click a shape |
+| Hide layers, cut the model, pull layers apart | **Layers and cut** |
+
+## The buttons at the top
+
+- **Cross-section**: click point A, then point B. You see the side view along that line. Click a piece in it to select its net.
+- **Build up**: adds the layers one by one, from the substrate up. It is a simple order, not the full fabrication flow.
+- **Measure**: click two shapes to get the distance.
+- **Clear**: removes the selection and any marks.
+
+## The tabs on the right
+
+- **Devices**: every transistor, with type, total W, L, fingers and nets. Click one to see it. Grey rows are tied off, like dummies.
+- **Nets**: shapes, vias and metal area of each net. Type in the box to find one.
+- **Resistance**: click two points on one net. The app splits the shapes into small squares and solves the resistor network. Type your own sheet and via resistances below it.
+- **Layers**: area and density of each layer.
+- **Compare**: choose an older GDS file to see what changed, layer by layer.
+- **Export**: 3D page, 3D model, 3D print, picture or GDS. Files go to `Downloads/stackview`.
+
+## Device lab
+
+Build a MOSFET, a poly resistor, a MOM capacitor or a spiral inductor with sliders. The 3D view and the numbers follow. The process is made up for teaching, so do not copy its sizes into a real design.
+
+## Limits
+
+- It is not DRC, LVS or PEX. Use Calibre for those.
+- PMOS or NMOS is decided by the N-well only. Threshold flavours are not read.
+- The resistance leaves out diffusion. A result depends on the values you type.
+- Two pieces of a net joined only by a label count as two nets.
+
+## Before you share a file
+
+Heights that come from a foundry PDK are under NDA. When a stack whose name starts with `private_` is open, the Export tab ticks **Use made-up heights** for you. Leave it ticked. Never share `pdk/` or `stacks/private_*.json`.
+
+## The files
+
+| File | What it does |
+| --- | --- |
+| `stackview.py` | reads the GDS, finds nets, makes the 3D shapes |
+| `viewer_template.html` | the 3D view |
+| `analysis.py` | transistors, tables, resistance, compare, made-up heights |
+| `devicelab.py` | the four devices |
+| `start.py` | installs the packages and starts the app |
+| `studio.py`, `studio.html` | the app: a server on this computer only, and its page |
+| `macapp/` | the Mac window |
+| `tests/` | run with `python3 -m pytest -q` |

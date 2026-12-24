@@ -1,6 +1,7 @@
 {
   "name": "sky130",
   "note": "SkyWater SKY130 (open PDK, Apache-2.0). GDS layer numbers and the heights/thicknesses of diff, poly, li1 and met1-met5 are the height lines of the open-source PDK file sky130A/libs.tech/magic/sky130A-extract.tech, shifted by -0.3262 so that z = 0 is the top of diffusion (= poly bottom). Layers marked 'assumed' are not in that cross-section. For visualisation, not sign-off. Units: um.",
+  "resist": {"source": "typical SKY130 values, not read from the PDK files; check them before you rely on them", "sheet": {"POLY": 48.2, "LI1": 12.8, "MET1": 0.125, "MET2": 0.125, "MET3": 0.047, "MET4": 0.047, "MET5": 0.029}, "via": {"LICON": 152, "MCON": 9.3, "VIA": 4.5, "VIA2": 3.41, "VIA3": 3.41, "VIA4": 0.38}},
   "units": "um",
   "unknown_layers": "warn",
   "region_margin": 0.5,

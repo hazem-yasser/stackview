@@ -35,6 +35,9 @@
  #pick h4{margin:0 0 4px;font-size:13px;display:flex;justify-content:space-between} #pick table{border-collapse:collapse;width:100%}
  #pick td{padding:1px 0;vertical-align:top} #pick td:first-child{color:var(--muted);width:72px}
  #info{position:absolute;right:10px;bottom:8px;color:var(--muted);font-size:11px;text-align:right}
+ #secbox{position:absolute;right:10px;bottom:30px;width:min(760px,calc(100vw - 300px));display:none;padding:8px 10px} #secbox h4{margin:0 0 4px;font-size:13px;display:flex;justify-content:space-between;gap:8px}
+ #sec{width:100%;height:250px;display:block} #sectip{font-size:11px;color:var(--muted);min-height:15px}
+ #step{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:none;padding:10px 14px;width:min(520px,60vw)} #step b{font-size:14px} #step p{margin:4px 0 8px}
  #mode{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#222;color:#fff;padding:4px 10px;border-radius:4px;font-size:12px;display:none}
 </style></head><body>
 <canvas id="c"></canvas><div id="labels"></div><div id="mode"></div>
@@ -60,18 +63,22 @@
   <div class="row"><label><input type="checkbox" id="flip"> keep the other side</label></div>
   <div class="row"><label><input type="checkbox" id="ed" checked> outlines</label><label><input type="checkbox" id="lb" checked> cell names</label></div>
   <div class="row"><label><input type="checkbox" id="pn" checked> net labels (top-level text)</label></div>
-  <div class="btns"><button id="top">top</button><button id="iso">3D</button><button id="side">side</button><button id="meas">measure</button><button id="png">save PNG</button></div>
+  <div class="btns"><button id="top">top</button><button id="iso">3D</button><button id="side">side</button><button id="meas">measure</button><button id="secb">cross-section</button><button id="stepb">build up</button><button id="turn">auto-turn</button><button id="png">save PNG</button></div>
  </details>
  <div id="help">click: identify a shape and light up its net &middot; Esc: clear<br>
  drag: rotate &middot; shift/right-drag: pan &middot; wheel: zoom<br>
- keys: H panel &middot; T top &middot; I 3D &middot; F side &middot; R reset &middot; X cut &middot; M measure &middot; S save PNG<br>
+ keys: H panel &middot; T top &middot; I 3D &middot; F side &middot; R reset &middot; X cut &middot; M measure &middot; C cross-section &middot; B build up &middot; S save PNG<br>
  units &micro;m &middot; heights from the stack file &middot; nets are geometric (not LVS)</div>
 </div>
 <div id="pick" class="panel"></div>
+<div id="secbox" class="panel"><h4><span id="sect"></span><span><button id="secpng">save PNG</button> <button id="secx">&times;</button></span></h4><canvas id="sec"></canvas><div id="sectip"></div></div>
+<div id="step" class="panel"><b id="stept"></b><p id="stepp"></p><div class="btns"><button id="sprev">back</button><button id="snext">next</button><button id="splay">play</button><button id="sx">close</button></div></div>
 <div id="info"></div>
 <script>
 "use strict";
 const D = JSON.parse(atob("__DATA__"));
+const ints = s => { const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return new Int32Array(u.buffer); };
+for (const l of D.layers){ l.v=Float64Array.from(ints(l.v),x=>x/1e4); l.f=ints(l.f); l.e=ints(l.e); }
 const $ = id => document.getElementById(id);
 const cv = $('c'), gl = cv.getContext('webgl', {antialias:true, preserveDrawingBuffer:true});
 if (!gl) document.body.innerHTML = '<p style="padding:20px">This browser has no WebGL.</p>';
@@ -115,7 +122,7 @@ const L = D.layers.map((l,idx) => {
   }
   for (const i of l.e) ed.push(v[i*3],v[i*3+1],v[i*3+2]);
   for (let i=0;i<v.length;i+=3) for (let k=0;k<3;k++){lo[k]=Math.min(lo[k],v[i+k]);hi[k]=Math.max(hi[k],v[i+k]);}
-  return {name:l.name, gds:l.gds, col:hex(l.color), a:l.opacity, n:pos.length/3, ne:ed.length/3, idx, v,
+  return {name:l.name, gds:l.gds, kind:l.kind, auto:l.auto, col:hex(l.color), a:l.opacity, n:pos.length/3, ne:ed.length/3, idx, v,
           P:buf(pos,Float32Array), N:buf(nor,Float32Array), G:buf(gid,Float32Array), Mn:buf(net,Float32Array), E:buf(ed,Float32Array), on:true};
 });
 const ctr=[0,1,2].map(k=>(lo[k]+hi[k])/2), R=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]);
@@ -131,6 +138,7 @@ function fitDist(){   // back the camera off until all 8 corners of the model ar
       if (X<left||X>0.95||Y<-0.9||Y>0.85){ok=false;} }
     if (ok) break; dist*=1.08; }
   const d=dist; dist=keep; return d; }
+let hiBuf=null, marks=[], secMode=false, secPts=[], turning=0;
 let cutAx='', cutAt=0.5, cutFlip=false, selNet=-1, selPrism=-1, measuring=false, ruler=[];
 // (fitDist needs mvp/tx, defined below; it runs at the end of the script)
 const zLabel = () => D.ztop*zs + ex*STEP*L.length + R*0.03;
@@ -222,7 +230,8 @@ function uniforms(pr, M, O, C, cp){
   if (C) gl.uniform4fv(U('C'),C);
   gl.uniform3fv(U('CN'),cp.N); gl.uniform1f(U('CD'),cp.D); gl.uniform1f(U('CO'),cp.on);
   gl.uniform1f(U('SEL'),selNet); gl.uniform1f(U('PSEL'),selPrism);}
-function attr(pr, name, b, size){const a=gl.getAttribLocation(pr,name); if(a<0) return -1; gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,size||3,gl.FLOAT,false,0,0); return a;}
+const ALOC=new Map();         // asking the GPU driver for a location is slow: ask once
+function attr(pr, name, b, size){ if(!ALOC.has(pr)) ALOC.set(pr,{}); const m=ALOC.get(pr), a=name in m?m[name]:(m[name]=gl.getAttribLocation(pr,name)); if(a<0) return -1; gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,size||3,gl.FLOAT,false,0,0); return a;}
 function bindMesh(pr,l){const used=[attr(pr,'p',l.P),attr(pr,'n',l.N),attr(pr,'g',l.G,1),attr(pr,'m',l.Mn,1)]; return used;}
 function unbind(used){for(const a of used) if(a>=0) gl.disableVertexAttribArray(a);}
 function resize(){const dpr=devicePixelRatio||1; if(cv.width!==innerWidth*dpr||cv.height!==innerHeight*dpr){cv.width=innerWidth*dpr; cv.height=innerHeight*dpr;}}
@@ -239,6 +248,7 @@ function draw(){
   pass(true); pass(false); gl.depthMask(true);
   gl.useProgram(E); const zl=zLabel(), off={N:[1,0,0],D:0,on:0};
   for (const c of CELLS){ if(!c.on||!labelsOn) continue; uniforms(E,M,zl,[...c.col,.95],off); const a=attr(E,'p',c.B); gl.drawArrays(gl.LINES,0,c.ne); unbind([a]); }
+  if (hiBuf){ gl.disable(gl.DEPTH_TEST); uniforms(E,M,0,[1,.35,0,1],off); const a=attr(E,'p',hiBuf.b); gl.drawArrays(gl.LINES,0,hiBuf.n); unbind([a]); gl.enable(gl.DEPTH_TEST); }
   placeLabels(M, zl);
 }
 function project(M,x,y,z){const o=tx(M,[x,y,z,1]); if(o[3]<=0) return null; return [(o[0]/o[3]*.5+.5)*innerWidth,(1-(o[1]/o[3]*.5+.5))*innerHeight];}
@@ -249,7 +259,10 @@ function placeLabels(M, zl){
     const s = (c.on&&labelsOn&&!cutAway) ? project(M,(x0+x1)/2,y1,zl) : null;
     if (!s){ el.style.display='none'; return; } el.style.display=''; el.style.left=s[0]+'px'; el.style.top=s[1]+'px'; });
   const sp=ruler.map(r=>project(M,...r.w)).filter(Boolean);
-  rsvg.innerHTML = sp.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4" fill="#ff6a00" stroke="#222"/>`).join('')
+  const sc=secPts.map(p=>project(M,p[0],p[1],hi[2]*zs+(ex?ex*STEP*L.length:0))).filter(Boolean);
+  rsvg.innerHTML = (sc.length===2?`<line x1="${sc[0][0]}" y1="${sc[0][1]}" x2="${sc[1][0]}" y2="${sc[1][1]}" stroke="#c0392b" stroke-width="3"/>`:'')
+    + sc.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="9" fill="#c0392b"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${'AB'[i]}</text>`).join('')
+    + marks.map((m,i)=>{const s=project(M,m[0],m[1],m[2]*zs); return s?`<circle cx="${s[0]}" cy="${s[1]}" r="9" fill="#1565c0"/><text x="${s[0]}" y="${s[1]+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${i+1}</text>`:'';}).join('') + sp.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4" fill="#ff6a00" stroke="#222"/>`).join('')
     + (sp.length===2?`<line x1="${sp[0][0]}" y1="${sp[0][1]}" x2="${sp[1][0]}" y2="${sp[1][1]}" stroke="#222" stroke-width="2.5" stroke-dasharray="6 3"/>`:'');
   for (const p of PINS){ const l=L[p.li]; const vis=pinsOn&&(!l||l.on)&&!(cp.on&&cp.N[0]*p.x+cp.N[1]*p.y>cp.D);
     const s = vis ? project(M,p.x,p.y,p.z*zs+(p.li>=0?ex*STEP*p.li:0)) : null;
@@ -296,7 +309,12 @@ function showPick(id){ const box=$('pick'); if(id<0){box.style.display='none';re
   box.style.display='block'; $('pclose').onclick=()=>clearSel(); }
 // a page that embeds this viewer can drive it: postMessage({stackview:'select', net:'CKOUT'})
 function tellParent(n){ if(parent!==window) parent.postMessage({stackview:'selected', net:n>=0?NETS[n][0]:null},'*'); }
-addEventListener('message', e=>{ const m=e.data; if(!m || m.stackview!=='select' || e.source!==parent) return;
+addEventListener('message', e=>{ const m=e.data; if(!m || e.source!==parent || parent===window) return;
+  if (m.stackview==='boxes'){ showBoxes(m.boxes||[], m.focus!==false); return; }
+  if (m.stackview==='marks'){ marks=m.marks||[]; draw(); return; }
+  if (m.stackview==='do'){ ({section:()=>setSection(!secMode), build:()=>setStep(stepAt<0?0:-1), measure:()=>setMeasure(!measuring), top:()=>view(0,1.5707), iso:reset, clear:()=>{ if(measuring) setMeasure(false); if(secMode) setSection(false); closeSection(); hiBuf=null; marks=[]; clearSel(); } }[m.what]||(()=>{}))(); return; }
+  if (m.stackview==='panel'){ panel(!!m.on); return; }
+  if (m.stackview!=='select') return;
   const i=NETS.findIndex(n=>n[0]===m.net); if(i<0) clearSel(); else selectNet(i,true); });
 if(parent!==window) addEventListener('load', ()=>{ panel(false); dist=fitDist(); draw(); parent.postMessage({stackview:'ready'},'*'); });
 function selectNet(n, fromList){ selNet=n; if(fromList) selPrism=-1;
@@ -317,7 +335,7 @@ function measureClick(px,py){ const id=pickAt(px,py); if(id<0) return;
   if (ruler.length===2){ const [p,q]=ruler.map(r=>r.m), dx=q[0]-p[0], dy=q[1]-p[1], dz=q[2]-p[2];
     rulerEl.textContent=`${fmt(Math.hypot(dx,dy,dz))} µm   (dx ${fmt(Math.abs(dx))}, dy ${fmt(Math.abs(dy))}, dz ${fmt(Math.abs(dz))})`; }
   draw(); }
-function setMeasure(v){ measuring=v; $('meas').classList.toggle('on',v); cv.classList.toggle('measure',v);
+function setMeasure(v){ if(v&&secMode) setSection(false); measuring=v; $('meas').classList.toggle('on',v); cv.classList.toggle('measure',v);
   $('mode').style.display=v?'block':'none'; $('mode').textContent='measure: click two shapes (top faces) · M or Esc to stop'; if(!v){ruler=[];draw();} }
 function savePNG(){ draw(); const o=document.createElement('canvas'); o.width=cv.width; o.height=cv.height;
   const g=o.getContext('2d'), dpr=devicePixelRatio||1; g.drawImage(cv,0,0); g.scale(dpr,dpr); g.font='600 11px system-ui,sans-serif'; g.textAlign='center';
@@ -327,27 +345,104 @@ function savePNG(){ draw(); const o=document.createElement('canvas'); o.width=cv
   if (sp.length===2){ g.strokeStyle='#222'; g.lineWidth=2.5; g.setLineDash([6,3]); g.beginPath(); g.moveTo(...sp[0]); g.lineTo(...sp[1]); g.stroke(); g.setLineDash([]); }
   for (const c of CELLS) c.els.forEach(el=>lbl(el,c.color,'#ffffffd9',c.color)); lbl(rulerEl,'#fff','#222',null);
   for (const p of PINS) lbl(p.el,'#fff',p.el.classList.contains('sel')?'#d98a00':'#1d1d1d',null);
-  const a=document.createElement('a'); a.download=D.cell+'_3d.png'; a.href=o.toDataURL('image/png'); a.click(); }
+  saveCanvas(o, D.cell+'_3d.png'); }
+
+// inside the app the parent saves the file; a page on its own downloads it
+function saveCanvas(o, name){ const url=o.toDataURL('image/png');
+  if (location.hash==='#app') { parent.postMessage({stackview:'save', name, url},'*'); return; }
+  const a=document.createElement('a'); a.download=name; a.href=url; a.click(); }
+function tellPick(id,px,py){ if(parent===window) return; const {pr,l,b}=prismInfo(id), w=rayPoint(px,py,b[5]*zs+ex*STEP*pr.li);
+  const x=Math.min(b[3],Math.max(b[0],w[0])), y=Math.min(b[4],Math.max(b[1],w[1]));
+  parent.postMessage({stackview:'picked', layer:l.name, kind:l.kind, x, y, z:b[5], net:pr.net>=0?NETS[pr.net][0]:null},'*'); }
+
+// ---------- boxes from outside (a transistor, a difference): outline them and look at them
+function showBoxes(boxes, focus){ const seg=[], z0=lo[2], z1=hi[2]*1.02;
+  for (const [x0,y0,x1,y1] of boxes) for (const z of [z0*0,z1]) seg.push(x0,y0,z,x1,y0,z, x1,y0,z,x1,y1,z, x1,y1,z,x0,y1,z, x0,y1,z,x0,y0,z);
+  hiBuf = seg.length ? {b:buf(seg,Float32Array), n:seg.length/3} : null;
+  if (focus && boxes.length){ const X=[Math.min(...boxes.map(b=>b[0])),Math.max(...boxes.map(b=>b[2]))], Y=[Math.min(...boxes.map(b=>b[1])),Math.max(...boxes.map(b=>b[3]))];
+    tgt=[(X[0]+X[1])/2,(Y[0]+Y[1])/2,0]; dist=Math.min(fitDist(),Math.max(fitDist()*0.5,(X[1]-X[0])*2.6,(Y[1]-Y[0])*2.6)); moved=true; }
+  draw(); }
+
+// ---------- cross-section: slice every solid along the line A-B and draw it flat
+function sectionClick(px,py){ const id=pickAt(px,py); let w;
+  if (id>=0){ const {pr,b}=prismInfo(id); w=rayPoint(px,py,b[5]*zs+ex*STEP*pr.li); } else w=rayPoint(px,py,0);
+  if (secPts.length===2) secPts=[]; let p=[w[0],w[1]];
+  if (secPts.length===1){ const q=secPts[0], dx=Math.abs(p[0]-q[0]), dy=Math.abs(p[1]-q[1]);   // snap to straight lines
+    if (dy<dx*0.12) p[1]=q[1]; else if (dx<dy*0.12) p[0]=q[0]; if (Math.hypot(p[0]-q[0],p[1]-q[1])<R*1e-3) return; }
+  secPts.push(p); if (secPts.length===2) { setSection(false,true); drawSection(); } draw(); }
+function setSection(v, keep){ secMode=v; if(v){ if(measuring) setMeasure(false); secPts=[]; $('secbox').style.display='none'; } else if(!keep&&secPts.length<2) secPts=[];
+  $('secb').classList.toggle('on',v); cv.classList.toggle('measure',v); $('mode').style.display=v?'block':'none';
+  $('mode').textContent='cross-section: click point A, then point B \u00b7 Esc to stop'; draw(); }
+function closeSection(){ secPts=[]; $('secbox').style.display='none'; draw(); }
+function slices(A,B){ const len=Math.hypot(B[0]-A[0],B[1]-A[1]), ux=(B[0]-A[0])/len, uy=(B[1]-A[1])/len, out=[];
+  PRISMS.forEach((pr,id)=>{ const l=L[pr.li]; if(!l.on) return; const n=pr.count/2, v=l.v, s=pr.start, ts=[];
+    for (let i=0;i<n;i++){ const a=(s+i)*3, b=(s+(i+1)%n)*3;
+      const da=(v[a]-A[0])*-uy+(v[a+1]-A[1])*ux, db=(v[b]-A[0])*-uy+(v[b+1]-A[1])*ux;
+      if ((da>0)===(db>0)) continue; const k=da/(da-db), x=v[a]+k*(v[b]-v[a]), y=v[a+1]+k*(v[b+1]-v[a+1]); ts.push((x-A[0])*ux+(y-A[1])*uy); }
+    ts.sort((p,q)=>p-q); const z0=v[s*3+2], z1=v[(s+n)*3+2];
+    for (let i=0;i+1<ts.length;i+=2){ const t0=Math.max(0,ts[i]), t1=Math.min(len,ts[i+1]); if(t1-t0>1e-6) out.push({id,l,net:pr.net,t0,t1,z0:Math.min(z0,z1),z1:Math.max(z0,z1)}); } });
+  return {len, out}; }
+let SEC=null;
+function drawSection(){ const [A,B]=secPts, {len,out}=slices(A,B); $('secbox').style.display='block';
+  $('sect').textContent=`Section A (${A.map(x=>x.toFixed(2)).join(', ')}) to B (${B.map(x=>x.toFixed(2)).join(', ')}), ${len.toFixed(2)} \u00b5m`;
+  const c=$('sec'), dpr=devicePixelRatio||1, W=c.clientWidth, H=c.clientHeight; c.width=W*dpr; c.height=H*dpr; const g=c.getContext('2d'); g.scale(dpr,dpr);
+  g.fillStyle='#fff'; g.fillRect(0,0,W,H); if(!out.length){ $('sectip').textContent='nothing under this line'; SEC=null; return; }
+  const zlo=Math.min(...out.map(o=>o.z0)), zhi=Math.max(...out.map(o=>o.z1)), x0=44, y0=10, w=W-x0-10, h=H-y0-24, sx=w/len, sz=h/(zhi-zlo);
+  const X=t=>x0+t*sx, Z=z=>y0+(zhi-z)*sz; out.sort((a,b)=>(a.l.kind==='region'?0:1)-(b.l.kind==='region'?0:1)||a.z0-b.z0);
+  const names=new Map(); for (const o of out){ o.r=[X(o.t0),Z(o.z1),(o.t1-o.t0)*sx,(o.z1-o.z0)*sz]; g.globalAlpha=o.l.a; g.fillStyle=`rgb(${o.l.col.map(q=>q*255|0)})`;
+    if (selNet>=0&&o.net!==selNet) g.globalAlpha*=.3; g.fillRect(...o.r); g.globalAlpha=.6; g.lineWidth=.6; g.strokeStyle='#222'; g.strokeRect(...o.r);
+    if (o.l.kind!=='via'&&!names.has(o.l.name)) names.set(o.l.name,Z((o.z0+o.z1)/2)); }
+  g.globalAlpha=1; g.fillStyle='#444'; g.font='10px system-ui'; g.textAlign='right'; let last=-99;
+  for (const [n,y] of [...names].sort((a,b)=>a[1]-b[1])) if (y-last>10){ g.fillText(n.slice(0,7),x0-4,y+3); last=y; }
+  g.textAlign='left'; g.fillText('A',x0,H-10); g.textAlign='right'; g.fillText('B',W-10,H-10); g.textAlign='center';
+  const st=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50].find(s=>s*sx>40)||100; g.fillRect(W/2-st*sx/2,H-9,st*sx,2); g.fillText(`${st} \u00b5m`,W/2,H-12);
+  $('sectip').textContent=`${out.length} pieces cut. Heights are drawn ${(sz/sx).toFixed(1)}\u00d7 the width scale. Move over a piece to read it.`; SEC={out,sx,sz}; }
+$('sec').onmousemove=e=>{ if(!SEC) return; const r=$('sec').getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+  const o=[...SEC.out].reverse().find(o=>x>=o.r[0]&&x<=o.r[0]+o.r[2]&&y>=o.r[1]&&y<=o.r[1]+o.r[3]);
+  if (o) $('sectip').textContent=`${o.l.name}  width ${(o.t1-o.t0).toFixed(3)} \u00b5m, z ${o.z0.toFixed(3)} to ${o.z1.toFixed(3)} \u00b5m${o.net>=0?', net '+shortPath(NETS[o.net][0]):''}`; };
+$('sec').onclick=e=>{ if(!SEC) return; const r=$('sec').getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+  const o=[...SEC.out].reverse().find(o=>x>=o.r[0]&&x<=o.r[0]+o.r[2]&&y>=o.r[1]&&y<=o.r[1]+o.r[3]); if(o&&o.net>=0){ selectNet(o.net,true); drawSection(); } };
+$('secx').onclick=closeSection; $('secb').onclick=()=>setSection(!secMode); $('secpng').onclick=()=>saveCanvas($('sec'),D.cell+'_section.png');
+
+// ---------- build up: add the layers in the order they are made
+const RANK={region:0,well:1,diffusion:2,poly:3,marker:4};
+const ORDER=[...L].sort((a,b)=>{ const r=l=>l.auto?99:(RANK[l.kind]??5), t=l=>{let m=-1e9; for(let i=2;i<l.v.length;i+=3) m=Math.max(m,l.v[i]); return m;}; return r(a)-r(b)||t(a)-t(b); });
+const SAY={region:'Part of the wafer or of the insulation between the devices.',well:'An implant that turns part of the substrate into N type, so PMOS devices can sit in it.',
+  diffusion:'The active area. Sources, drains and well taps are made here.',poly:'The gates. A transistor is made wherever poly crosses the active area.',
+  marker:'A mask that changes how a layer is treated, for example to block silicide.',via:'Vertical plugs that join the layer below to the metal above.',metal:'Wires. Neighbouring metal layers usually run in crossing directions.'};
+let stepAt=-1, stepT=0, stepWas=null;
+function setStep(i){ clearInterval(stepT); stepT=0; $('splay').textContent='play'; showStep(i); }
+function showStep(i){ if(i>=0&&stepAt<0) stepWas=L.map(l=>l.on); if(i<0){ if(stepWas) L.forEach((l,k)=>{l.on=stepWas[k];l.cb.checked=l.on;}); stepWas=null; stepAt=-1; $('step').style.display='none'; $('stepb').classList.remove('on'); draw(); return; }
+  stepAt=Math.min(i,ORDER.length-1); ORDER.forEach((l,k)=>{l.on=k<=stepAt;l.cb.checked=l.on;}); const l=ORDER[stepAt];
+  $('step').style.display='block'; $('stepb').classList.add('on'); $('stept').textContent=`${stepAt+1} / ${ORDER.length}   ${l.name}`; $('stepp').textContent=SAY[l.kind]||''; draw(); }
+$('stepb').onclick=()=>setStep(stepAt<0?0:-1); $('sprev').onclick=()=>setStep(Math.max(0,stepAt-1)); $('snext').onclick=()=>setStep(stepAt+1); $('sx').onclick=()=>setStep(-1);
+$('splay').onclick=()=>{ if(stepT){ setStep(stepAt); return; } if(stepAt>=ORDER.length-1) showStep(0); $('splay').textContent='pause';
+  stepT=setInterval(()=>{ if(stepAt>=ORDER.length-1) setStep(stepAt); else showStep(stepAt+1); },1400); };
+$('turn').onclick=()=>{ turning=turning?0:performance.now(); $('turn').classList.toggle('on',!!turning); const f=t=>{ if(!turning) return; az+=(t-turning)*0.0003; turning=t; draw(); requestAnimationFrame(f); }; if(turning) requestAnimationFrame(f); };
 
 // ---------- input
+// mouse moves can come faster than the screen refreshes: draw once per frame
+let frameWaiting=false;
+function drawSoon(){ if(frameWaiting) return; frameWaiting=true; requestAnimationFrame(()=>{frameWaiting=false; draw();}); }
 let drag=null;
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('mousedown',e=>{drag={x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,pan:e.shiftKey||e.button===2,btn:e.button}; if(!measuring) cv.style.cursor='grabbing';});
 addEventListener('mouseup',e=>{ if(drag&&drag.btn===0&&Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<4&&e.target===cv){
     if (measuring) measureClick(e.clientX,e.clientY);
-    else { const id=pickAt(e.clientX,e.clientY); selPrism=id; if(id>=0){ selectNet(PRISMS[id].net, false); showPick(id);} else clearSel(); } }
+    else if (secMode) sectionClick(e.clientX,e.clientY);
+    else { const id=pickAt(e.clientX,e.clientY); selPrism=id; if(id>=0){ selectNet(PRISMS[id].net, false); showPick(id); tellPick(id,e.clientX,e.clientY);} else clearSel(); } }
   drag=null; if(!measuring) cv.style.cursor='grab'; });
 addEventListener('mousemove',e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag.x=e.clientX; drag.y=e.clientY;
   if (drag.pan){ const {xf,yf}=mvp(), s=dist/innerHeight*0.75; for(let k=0;k<3;k++) tgt[k]+=(-dx*xf[k]+dy*yf[k])*s*(k==2?1/zs:1); }
   else { az-=dx*0.008; el=Math.max(-1.57,Math.min(1.57,el+dy*0.008)); }
-  draw(); });
-cv.addEventListener('wheel',e=>{e.preventDefault(); dist*=Math.exp(e.deltaY*0.0012); draw();},{passive:false});
+  drawSoon(); });
+cv.addEventListener('wheel',e=>{e.preventDefault(); dist*=Math.exp(e.deltaY*0.0012); drawSoon();},{passive:false});
 const view=(a,e)=>{az=a;el=e;draw();};
 const reset=()=>{az=-0.6;el=0.6;tgt=ctr.slice();dist=fitDist();moved=false;draw();};
-$('zs').oninput=e=>{zs=+e.target.value;$('zsv').textContent=zs+'×';ruler=[];draw();};
-$('ex').oninput=e=>{ex=+e.target.value;$('exv').textContent=ex.toFixed(2);ruler=[];draw();};
+$('zs').oninput=e=>{zs=+e.target.value;$('zsv').textContent=zs+'×';ruler=[];drawSoon();};
+$('ex').oninput=e=>{ex=+e.target.value;$('exv').textContent=ex.toFixed(2);ruler=[];drawSoon();};
 $('cut').onchange=e=>{cutAx=e.target.value;draw();};
-$('cp').oninput=e=>{cutAt=+e.target.value;draw();};
+$('cp').oninput=e=>{cutAt=+e.target.value;drawSoon();};
 $('flip').onchange=e=>{cutFlip=e.target.checked;draw();};
 $('ed').onchange=e=>{edges=e.target.checked;draw();};
 $('lb').onchange=e=>{labelsOn=e.target.checked;draw();};
@@ -356,9 +451,10 @@ $('top').onclick=()=>view(0,1.5707); $('iso').onclick=()=>view(-0.6,0.6); $('sid
 $('png').onclick=savePNG; $('meas').onclick=()=>setMeasure(!measuring);
 addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey) return;
   const k=e.key.toLowerCase();
-  if(k==='escape'){ if(measuring) setMeasure(false); clearSel(); }
+  if(k==='escape'){ if(measuring) setMeasure(false); if(secMode) setSection(false); closeSection(); hiBuf=null; marks=[]; clearSel(); }
   else if(k==='h') panel($('ui').style.display==='none'); else if(k==='t') view(0,1.5707); else if(k==='i') view(-0.6,0.6);
   else if(k==='f') view(0,0.02); else if(k==='r') reset(); else if(k==='s') savePNG(); else if(k==='m') setMeasure(!measuring);
+  else if(k==='c') setSection(!secMode); else if(k==='b') setStep(stepAt<0?0:-1);
   else if(k==='x'){ const order=['','x','y']; cutAx=order[(order.indexOf(cutAx)+1)%3]; $('cut').value=cutAx; draw(); } });
 let moved=false;   // until the user moves the camera, a window resize re-fits the model
 for (const e of ['mousedown','wheel']) cv.addEventListener(e,()=>{moved=true;});
