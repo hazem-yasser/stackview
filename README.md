@@ -170,9 +170,9 @@ python3 examples/big_chip/make_big_chip.py out/big_chip.gds
 
 ## Tested on
 
-- macOS: the app and all tests.
-- Ubuntu 24.04, starting from a clean system: `start.py`, the app's engine and all tests.
-- Windows: **not run yet**. All packages exist for Windows with Python 3.10 to 3.14. If something fails, please open an issue.
+Every push runs on Windows, Ubuntu and macOS, with Python 3.10 and 3.13: first start with `start.py`, all tests, and a window of the big chip ([results](https://github.com/hazem-yasser/stackview/actions/workflows/tests.yml)).
+
+The page itself was checked by hand on macOS only. If something looks wrong on Windows or Linux, please open an issue.
 
 Run the tests with `python3 -m pytest -q`. How it works inside, and its limits, are in [DESIGN.md](DESIGN.md).
 
