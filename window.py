@@ -12,6 +12,7 @@ import os
 import shutil
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -67,25 +68,33 @@ def is_gzip(path: Path) -> bool:
 
 def unpack(path: Path, limit: int = UNPACK_LIMIT, tick=no_tick) -> Path:
     """Unpack a .gds.gz to the temporary folder. The caller deletes the result."""
-    with tempfile.NamedTemporaryFile(prefix="stackview_", suffix=".gds", delete=False) as out:
-        try:
-            done = 0
-            with gzip.open(path, "rb") as f:
-                while chunk := f.read(4 << 20):
-                    done += len(chunk)
-                    if done > limit:
-                        raise ValueError(f"the file unpacks to more than {limit / 1e9:.1f} GB, which is the limit")
-                    if done > shutil.disk_usage(Path(out.name).parent).free:
-                        raise ValueError("not enough free disk space to unpack the file")
-                    out.write(chunk)
-                    tick(f"Unpacking, {done / 1e6:.0f} MB")
-        except (EOFError, gzip.BadGzipFile) as e:
-            Path(out.name).unlink(missing_ok=True)
+    fd, name = tempfile.mkstemp(prefix="stackview_", suffix=".gds")
+    out = Path(name)
+    try:
+        done = 0
+        with open(fd, "wb") as g, gzip.open(path, "rb") as f:
+            while chunk := f.read(4 << 20):
+                done += len(chunk)
+                if done > limit:
+                    raise ValueError(f"the file unpacks to more than {limit / 1e9:.1f} GB, which is the limit")
+                if done > shutil.disk_usage(out.parent).free:
+                    raise ValueError("not enough free disk space to unpack the file")
+                g.write(chunk)
+                tick(f"Unpacking, {done / 1e6:.0f} MB")
+    except BaseException as e:             # the file is closed by now: Windows cannot delete an open one
+        drop(out)
+        if isinstance(e, (EOFError, gzip.BadGzipFile, zlib.error)):
             raise ValueError(f"the .gz file is damaged: {e}") from None
-        except BaseException:
-            Path(out.name).unlink(missing_ok=True)
-            raise
-    return Path(out.name)
+        raise
+    return out
+
+
+def drop(p: Path):
+    """Delete a temporary file. Windows refuses while another program still reads it; then it stays until the end."""
+    try:
+        p.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def _corners(boxes: np.ndarray, m: np.ndarray, o: np.ndarray) -> np.ndarray:
@@ -255,7 +264,7 @@ class Layout:
             self.lib = gdstk.read_gds(str(src), unit=1e-6)
         finally:
             if src != self.path:
-                src.unlink(missing_ok=True)
+                drop(src)
         tick(None)
         self.cells = {c.name: c for c in self.lib.cells}
         self._index: dict[str, _Index] = {}

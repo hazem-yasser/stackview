@@ -3,6 +3,7 @@ import gzip
 import json
 import math
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -179,6 +180,40 @@ def test_batches_give_what_one_by_one_gives():
     assert np.array_equal(v, np.vstack([a for a, _ in parts]))
     assert np.array_equal(f, np.vstack([b + k for (_, b), k in zip(parts, at)]))
     assert len(e) * 2 == len(v) * 3
+
+
+def test_nothing_deletes_an_open_file(tmp_path, monkeypatch):
+    """Windows refuses to delete an open file. Act like that here, on every system."""
+    opened, unlink = [], Path.unlink
+
+    def watch(real):
+        def watched(*a, **k):
+            opened.append(real(*a, **k))
+            return opened[-1]
+        return watched
+
+    def strict(self, missing_ok=False):
+        assert all(getattr(f, "file", f).closed for f in opened), f"{self} is still open"
+        unlink(self, missing_ok=missing_ok)
+    monkeypatch.setattr(window, "open", watch(open), raising=False)
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", watch(tempfile.NamedTemporaryFile))
+    monkeypatch.setattr(Path, "unlink", strict)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "t"))
+    (tmp_path / "t").mkdir()
+    z = tmp_path / "a.gds.gz"
+
+    def cancel(step):
+        raise window.Cancelled()
+    z.write_bytes(gzip.compress(SKY.read_bytes()))
+    with pytest.raises(window.Cancelled):
+        window.unpack(z, tick=cancel)
+    with pytest.raises(ValueError, match="more than"):
+        window.unpack(z, limit=1000)
+    window.Layout(z)
+    z.write_bytes(z.read_bytes()[:-3000])
+    with pytest.raises(ValueError, match="damaged"):
+        window.unpack(z)
+    assert opened and not list((tmp_path / "t").iterdir())
 
 
 def test_gz_and_bad_files(tmp_path, monkeypatch):

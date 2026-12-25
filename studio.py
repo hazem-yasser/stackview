@@ -31,7 +31,7 @@ import analysis
 import devicelab
 import itf2stack
 import stackview as sv
-from window import Cancelled, Layout, shape_limit
+from window import Cancelled, Layout, drop, shape_limit
 
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "studio.html"
@@ -159,11 +159,11 @@ class Studio:
         while len(self.docs) > 6 or (len(self.docs) > 1 and sum(d["shapes"] for d in self.docs.values()) > KEEP_SHAPES):
             old = self.docs.pop(next(iter(self.docs)))
             if old["html"]:
-                old["html"].unlink(missing_ok=True)
+                drop(old["html"])
         used = {d["gds"] for d in self.docs.values()}
         for p in [p for p in self.uploads if p not in used]:
             self.uploads.discard(p)
-            p.unlink(missing_ok=True)
+            drop(p)
         return key
 
     def map(self, lay: Layout, cell: str) -> dict:
@@ -214,7 +214,7 @@ class Studio:
             sv.load_stack(new)                 # check it before it replaces an older one
             new.replace(p)
         finally:
-            new.unlink(missing_ok=True)
+            drop(new)
         return self.open(d["gds"], d["title"], p.name, d["cell"], extra={"stacks": self.stacks()},
                          bbox=d["bbox"], whole=d["whole"])
 
@@ -384,7 +384,7 @@ def make_handler(app: Studio, token: str):
                 if head[2:4] != b"\x00\x02" and head[:2] != b"\x1f\x8b":
                     raise ValueError(f"{name} is not a GDS file")
             except BaseException:
-                p.unlink(missing_ok=True)
+                drop(p)
                 raise
             return p
 
@@ -398,13 +398,13 @@ def make_handler(app: Studio, token: str):
                     app.uploads.discard(body)
                     if app.current and app.current.path == body:
                         app.current = None
-                    body.unlink(missing_ok=True)
+                    drop(body)
                     raise
             if what == "compare":
                 try:
                     return app.compare(q["id"], body)
                 finally:
-                    body.unlink(missing_ok=True)
+                    drop(body)
             j = json.loads(body or b"{}")
             if what == "path":
                 p = Path(j["path"]).expanduser()

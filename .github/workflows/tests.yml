@@ -1,0 +1,33 @@
+name: tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: First start, the way a user does it
+        run: |
+          python start.py --no-open > app.log 2>&1 &
+          for i in $(seq 1 120); do grep -q http app.log && break; sleep 2; done
+          cat app.log
+          curl -sf "$(grep -o 'http[^ ]*' app.log | head -1 | tr -d '\r')" | grep -q "stackview studio"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+      - name: A big chip
+        run: |
+          python examples/big_chip/make_big_chip.py out/big_chip.gds
+          python stackview.py out/big_chip.gds --cell big_chip --stack stacks/sky130.json --bbox 475,735,525,785 --out out/window

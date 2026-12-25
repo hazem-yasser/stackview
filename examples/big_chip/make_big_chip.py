@@ -4,7 +4,7 @@
 
 1.5 mm by 1.5 mm, made only from cells that are already in this repository: rows of SKY130
 standard cells, four register arrays, and one block of the full-custom clock divider. Placement
-and wiring are random (always the same random), so it looks like a chip but it computes nothing.
+and wiring are random (the same every time with the same numpy), so it looks like a chip but it computes nothing.
 It has not been DRC- or LVS-checked.
 """
 import sys
