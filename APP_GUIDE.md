@@ -28,10 +28,25 @@ In the CIW: File, Export, Stream. Choose the library, the top cell and the layou
 
 ## Open a layout
 
-Click **Open GDS file**, or drop the file on the window. Two lists then appear:
+Click **Open GDS file**, or drop the file on the window. A `.gds.gz` file works too. Two lists then appear:
 
 - **Cell**: which cell of the file to show.
 - **Layer heights (stack)**: the file that gives each layer its height and thickness. The app picks the one that fits best. A GDS file has no heights in it.
+
+## Big layouts: the map
+
+A layout with more than 100,000 shapes opens as a flat map. Darker means more shapes, and the big blocks have their names on them.
+
+1. Scroll to zoom and drag to move.
+2. Click a place, or type X and Y. Choose a window of 25, 50, 100 or 200 µm.
+3. The line above the map gives the number of shapes and the time to expect. A window that does not fit in memory is refused.
+4. Click **Open in 3D**. **Back to map** brings you back.
+
+- The window stays when you change the stack or the heights, and in every export. Compare looks at the same window of both files.
+- A net that reaches the window edge is marked **cut**: it may go on outside, and two cut nets can be one net on the chip. A transistor at the edge is marked **incomplete**: its W, L and fingers can be wrong.
+- A cell keeps its number, such as `buf_1#1354`, in every window.
+- While the app works it shows the step. **Cancel** stops it after that step. Reading the file itself takes a few seconds and cannot be interrupted.
+- If the picture export says the model is too big, click the 3D view and press **S**.
 
 ## Real heights from an ITF file
 
@@ -80,6 +95,7 @@ Build a MOSFET, a poly resistor, a MOM capacitor or a spiral inductor with slide
 
 ## Limits
 
+- One 3D model can hold up to 600,000 shapes, or fewer on a computer with little memory. An open file takes about 7 times its size in memory.
 - It is not DRC, LVS or PEX. Use Calibre for those.
 - PMOS or NMOS is decided by the N-well only. Threshold flavours are not read.
 - The resistance leaves out diffusion. A result depends on the values you type.
@@ -94,6 +110,7 @@ Heights that come from a foundry PDK are under NDA. When a stack whose name star
 | File | What it does |
 | --- | --- |
 | `stackview.py` | reads the GDS, finds nets, makes the 3D shapes |
+| `window.py` | keeps a big file open, counts its shapes, draws the map and cuts windows out |
 | `viewer_template.html` | the 3D view |
 | `analysis.py` | transistors, tables, resistance, compare, made-up heights |
 | `devicelab.py` | the four devices |

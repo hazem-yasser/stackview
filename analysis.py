@@ -28,21 +28,26 @@ def devices(model: sv.Model, stack: sv.Stack) -> list[dict]:
     pieces, pnet = geo["pieces"], geo["nets"]
     wells = sv._Lookup([q for l in stack.layers if l.kind == "well" for q in geo["shapes"].get(l.name, [])])
     name = lambda n: model.nets[n]["name"] if n is not None and n >= 0 else "?"
+    win = geo.get("bbox")
     rows: dict[tuple, dict] = {}
     for lname, polys in pieces.items():
         l = by[lname]
         if not l.cut_by:
             continue
         look = sv._Lookup(polys)
+        edge = sv.edges(polys, win) if win is not None else [False] * len(polys)
         gates = [(g, sv._Lookup(pieces.get(g, []))) for g in l.cut_by]
-        for poly, net in zip(polys, pnet[lname]):
+        for poly, net, cut in zip(polys, pnet[lname], edge):
             if net >= 0:
                 continue                       # source / drain piece, not a channel
             x0, y0, x1, y1 = _bb(poly)
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
 
             def side(pt):
+                nonlocal cut
                 j = look.find(pt)
+                if j is not None and edge[j]:  # its source or drain reaches the window edge
+                    cut = True
                 return pnet[lname][j] if j is not None and pnet[lname][j] >= 0 else None
             we = side((x0 - EPS, cy)), side((x1 + EPS, cy))
             sn = side((cx, y0 - EPS)), side((cx, y1 + EPS))
@@ -58,14 +63,15 @@ def devices(model: sv.Model, stack: sv.Stack) -> list[dict]:
                     break
             kind = "PMOS" if wells.find((cx, cy)) is not None else "NMOS"
             ds = sorted((name(sd[0]), name(sd[1])))
-            key = (kind, round(length, 4), name(gate), *ds)
+            key = (kind, round(length, 4), name(gate), *ds, cut)
             r = rows.setdefault(key, {"type": kind, "L": round(length, 4), "gate": name(gate), "sd": ds,
                                       "fingers": 0, "W": 0.0, "boxes": [],
+                                      "cut": cut,
                                       "off": ds[0] == ds[1] or name(gate) in ("?", *ds)})
             r["fingers"] += 1
             r["W"] += width
             r["boxes"].append([round(v, 4) for v in (x0, y0, x1, y1)])
-    out = sorted(rows.values(), key=lambda r: (r["off"], r["type"], r["gate"], r["sd"]))
+    out = sorted(rows.values(), key=lambda r: (r["off"], r["type"], r["gate"], r["sd"], r["cut"]))
     for i, r in enumerate(out):
         r["W"] = round(r["W"], 4)
         r["id"] = i
@@ -91,7 +97,8 @@ def layer_table(model: sv.Model, stack: sv.Stack) -> list[dict]:
 
 
 def net_table(model: sv.Model, stack: sv.Stack) -> list[dict]:
-    rows = [{"net": n["name"], "named": n["named"], "shapes": 0, "vias": 0, "metal": 0.0, "layers": []}
+    rows = [{"net": n["name"], "named": n["named"], "shapes": 0, "vias": 0, "metal": 0.0, "layers": [],
+             "cut": bool(n.get("cut"))}
             for n in model.nets]
     for l in stack.layers:
         for poly, n in zip(model.geo["pieces"].get(l.name, []), model.geo["nets"].get(l.name, [])):
@@ -219,9 +226,10 @@ def resistance(model: sv.Model, stack: sv.Stack, a, b, sheet: dict, via: dict,
         while s < 5 and _inside([(x + dx * s, y + dy * s) for dx in (-1, 1) for dy in (-1, 1)], poly).all():
             s += h
         return covered(lname, (x - s, y - s, x + s, y + s))
+    cut = bool(model.nets[n].get("cut"))
     ta, tb = probe(a), probe(b)
     if set(ta) & set(tb):
-        return {"ohm": 0.0, "net": model.nets[n]["name"], "cells": len(index), "cell_um": round(h, 4), "vias": nvia}
+        return {"ohm": 0.0, "net": model.nets[n]["name"], "cells": len(index), "cell_um": round(h, 4), "vias": nvia, "cut": cut}
     na, nb = extra, extra + 1
     extra += 2
     for k in ta:
@@ -237,19 +245,24 @@ def resistance(model: sv.Model, stack: sv.Stack, a, b, sheet: dict, via: dict,
     rhs[np.searchsorted(keep, na)] = 1.0
     v = spsolve(G[keep][:, keep].tocsc(), rhs)
     return {"ohm": float(v[np.searchsorted(keep, na)]), "net": model.nets[n]["name"],
-            "cells": len(index), "cell_um": round(h, 4), "vias": nvia}
+            "cells": len(index), "cell_um": round(h, 4), "vias": nvia, "cut": cut}
 
 
 # ------------------------------------------------------------------ compare two layouts
-def compare(old: Path, new: Path, cell_old=None, cell_new=None) -> dict:
-    """Layer by layer XOR: what was removed (only in old) and what was added (only in new)."""
+def compare(old, new, cell_old=None, cell_new=None, bbox=None, tick=sv.no_tick) -> dict:
+    """Layer by layer XOR: what was removed (only in old) and what was added (only in new).
+    With a bbox both layouts are cropped to that window first."""
     import gdstk
-    na, ga, *_ = sv.read_layers(old, cell_old, None)
-    nb, gb, *_ = sv.read_layers(new, cell_new, None)
+    na, ga, *_ = sv.read_layers(old, cell_old, None, bbox, tick)
+    nb, gb, *_ = sv.read_layers(new, cell_new, None, bbox, tick)
     rows = []
     for k in sorted(set(ga) | set(gb)):
         pa = [gdstk.Polygon(p) for p in ga.get(k, [])]
         pb = [gdstk.Polygon(p) for p in gb.get(k, [])]
+        tick(f"Comparing layer {k[0]};{k[1]}")
+        if bbox is not None:
+            win = gdstk.rectangle(tuple(bbox[:2]), tuple(bbox[2:]))
+            pa, pb = (gdstk.boolean(q, win, "and", precision=sv.GRID) for q in (pa, pb))
         gone = gdstk.boolean(pa, pb, "not", precision=sv.GRID)
         added = gdstk.boolean(pb, pa, "not", precision=sv.GRID)
         tiny = sv.GRID * 2

@@ -59,7 +59,7 @@ Another web page can hold this page in an iframe and drive it: `postMessage({sta
 | `--layers A,B` | draw only these layers | `--layers DIFF,POLY,LICON,LI1` |
 | `--show A,B` | turn on layers that are off by default | `--show OXIDE` |
 | `--hide A,B` | turn off layers | `--hide PSUB,PSUB_BULK,NWELL,STI,SI_N,SI_P` (all silicon) |
-| `--bbox X0 Y0 X1 Y1` | crop window in µm (spaces or commas) | `--bbox 0 0 3 5.3` or `--bbox 0,0,3,5.3` |
+| `--bbox X0 Y0 X1 Y1` | build only this window, in µm (spaces or commas) | `--bbox 0 0 3 5.3` or `--bbox 0,0,3,5.3` |
 | `--depth N` | flatten only N hierarchy levels | `--depth 1` |
 | `--z-scale K` | stretch heights in the files | `--z-scale 3` |
 | `--cells-skip REGEX` | sub-cell names not to label (default skips via and Pcell masters) | `--cells-skip "tap\|decap"` |
@@ -78,6 +78,14 @@ stackview examples/sky130/div4_sky130.gds --layers DIFF,POLY,LICON,LI1 --bbox 0 
 ```bash
 stackview examples/sky130/div4_sky130.gds --hide PSUB,PSUB_BULK,STI --formats html --open
 ```
+
+**A big chip.** Give a window with `--bbox`. Only the shapes in it are read out, and most of the time goes into opening the file. Use `--formats html`, because the picture is slow for big models. Without `--bbox`, a layout that is too big is refused.
+
+```bash
+stackview chip.gds --bbox 1575 1675 1625 1725 --formats html --open
+```
+
+With a window, the report counts only what touches it, and `cut_by_window` is the number of nets that reach its edge. Files ending in `.gds.gz` work too.
 
 ## 6. When a layer is UNKNOWN
 

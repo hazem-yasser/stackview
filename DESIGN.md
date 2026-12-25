@@ -15,6 +15,8 @@ read GDS -> flatten -> merge each layer -> crop -> snap to a 0.1 nm grid
 - **Regions** (substrate, trench, silicon under the active area, oxide) are not in the GDS. They are computed with booleans from the layers that are.
 - **Same input, same bytes.** Polygons are put in one standard form and sorted. There is no clock time or random number in the output.
 
+**Windows of a big chip** (`window.py`). Flattening is what makes a chip slow, not reading it. So the file is read once and stays open. Each visited cell gets an index: the box of every shape and of every placed cell. A window walks down the hierarchy and leaves out each cell, and each copy of an array, whose box misses it. The shapes that are left go through the same merge and crop as before. Shapes are counted cell by cell and multiplied by the placements, which needs no flattening.
+
 ## 3. Nets
 
 Every merged shape of a conducting layer is one piece. Diffusion is first cut by poly into source or drain pieces and channels. Each via joins the piece above its centre with the piece below it, using union-find. Names come from the text labels, with their path through the hierarchy.
@@ -58,4 +60,4 @@ Left out: diffusion, current crowding inside a via, temperature, and the differe
 - A contact lands on the layer under its centre.
 - Nets joined only by a label count as separate, and wells carry no net.
 - **Build up** shows a simple order: wells, active area, poly, then contacts and metals by height. It is not a process flow.
-- The whole layout is kept in memory. Open one cell of a big chip, or crop with `--bbox`.
+- The whole file is kept in memory, about 7 times its size. A chip with more than 600,000 shapes is shown window by window, not all at once.

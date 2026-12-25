@@ -9,7 +9,7 @@ each polygon straight up between z_bottom and z_top ("extrusion").
 Usage (see --help):
     python3 stackview.py layout.gds                       # top cell, default stack
     python3 stackview.py layout.gds --cell INV --layers DIFF,POLY,LICON,LI1,MCON,MET1
-    python3 stackview.py big.gds --bbox 0 0 20 20 --depth 3 --formats glb,png
+    python3 stackview.py big.gds --bbox 0 0 50 50 --formats html      # only this part is built
 
 Outputs (next to --out prefix): .obj/.mtl, .glb, .stl, .html (3D viewer
 in the browser), .png (quick still picture), .report.json (what was drawn,
@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+from window import Layout, no_tick, shape_limit
 
 HERE = Path(__file__).resolve().parent
 STACK_DIR = HERE / "stacks"
@@ -187,10 +189,51 @@ def signed_area(p: np.ndarray) -> float:
     return 0.5 * float(np.dot(x, _shift(y, 1)) - np.dot(y, _shift(x, 1)))
 
 
-def sort_polys(polys: list[np.ndarray]) -> list[np.ndarray]:
-    polys = [p for p in polys if len(p) >= 3 and abs(signed_area(p)) > GRID * GRID]
-    return sorted(polys, key=lambda p: (round(p[:, 0].min(), 4), round(p[:, 1].min(), 4),
-                                        len(p), p.tobytes()))
+def bounds(polys: list[np.ndarray]) -> np.ndarray:
+    """(x0, y0, x1, y1) of every polygon, in one go."""
+    if not polys:
+        return np.zeros((0, 4))
+    first = np.cumsum([0] + [len(p) for p in polys[:-1]])
+    pts = np.concatenate(polys)
+    return np.hstack([np.minimum.reduceat(pts, first), np.maximum.reduceat(pts, first)])
+
+
+def is_box(q: np.ndarray) -> np.ndarray:
+    """Which of the four-point polygons (n,4,2) are plain rectangles."""
+    x, y = q[..., 0], q[..., 1]
+    a = (x[:, 0] == x[:, 1]) & (y[:, 1] == y[:, 2]) & (x[:, 2] == x[:, 3]) & (y[:, 3] == y[:, 0])
+    b = (y[:, 0] == y[:, 1]) & (x[:, 1] == x[:, 2]) & (y[:, 2] == y[:, 3]) & (x[:, 3] == x[:, 0])
+    return (a | b) & (x[:, 0] != x[:, 2]) & (y[:, 0] != y[:, 2])
+
+
+def tidy(polys: list[np.ndarray]) -> list[np.ndarray]:
+    """canonical() of every polygon, without the empty ones, sorted by position.
+    The rectangles are done together, which is most of them."""
+    four = [i for i, p in enumerate(polys) if len(p) == 4]
+    out: list = [None] * len(polys)
+    if four:
+        q = np.round(np.array([polys[i] for i in four], float) / GRID) * GRID
+        ok = is_box(q)
+        lo, hi = q.min(1), q.max(1)
+        box = np.stack([lo, np.stack([hi[:, 0], lo[:, 1]], 1), hi, np.stack([lo[:, 0], hi[:, 1]], 1)], 1)
+        for i, good, b in zip(four, ok.tolist(), box):
+            if good:
+                out[i] = b
+    out = [canonical(p) if o is None else o for p, o in zip(polys, out)]
+    out = [p for p in out if len(p) >= 3 and (len(p) == 4 or abs(signed_area(p)) > GRID * GRID)]
+    if not out:
+        return []
+    four = [i for i, p in enumerate(out) if len(p) == 4]
+    drop = set()
+    if four:
+        q = np.array([out[i] for i in four])
+        x, y = q[..., 0], q[..., 1]
+        a = 0.5 * ((x * np.roll(y, -1, 1)).sum(1) - (y * np.roll(x, -1, 1)).sum(1))
+        drop = {i for i, v in zip(four, a.tolist()) if not abs(v) > GRID * GRID}
+    low = np.rint(bounds(out)[:, :2] / GRID).astype(np.int64).tolist()
+    keys = [(x, y, len(p), p.tobytes(), i) for i, ((x, y), p) in enumerate(zip(low, out)) if i not in drop]
+    keys.sort()
+    return [out[k[4]] for k in keys]
 
 
 def triangulate(p: np.ndarray) -> np.ndarray:
@@ -229,12 +272,10 @@ def extrude(p: np.ndarray, z0: float, z1: float) -> tuple[np.ndarray, np.ndarray
 
 
 # --------------------------------------------------------------------------- GDS reading
-def auto_stack(gds: Path, folder: Path = STACK_DIR) -> tuple[Path, int, int]:
+def auto_stack(gds: Path | Layout, folder: Path = STACK_DIR) -> tuple[Path, int, int]:
     """The stack file in `folder` that knows the most of the GDS's (layer, datatype)
-    pairs (drawn or ignored). Only the file header is read, not the geometry.
-    Ties go to the file name that sorts first, so the choice is deterministic."""
-    import gdstk
-    used = {tuple(x) for x in gdstk.gds_info(str(gds))["layers_and_datatypes"]}
+    pairs (drawn or ignored). Ties go to the file name that sorts first, so the choice is deterministic."""
+    used = (gds if isinstance(gds, Layout) else Layout(gds)).layers
     best = None
     for f in sorted(folder.glob("*.json")):
         try:
@@ -269,12 +310,15 @@ def pick_cell(lib, name: str | None):
     return sorted(tops, key=lambda c: (-round(area(c), 6), c.name))[0]
 
 
-def read_layers(gds: Path, cell_name: str | None, depth: int | None):
+def read_layers(gds: Path | Layout, cell_name: str | None, depth: int | None, bbox=None, tick=no_tick):
     """Flattened polygons grouped by (layer, datatype), in micrometres, plus the
-    sub-cells placed directly in the chosen cell (name + bounding box)."""
-    import gdstk
-    lib = gdstk.read_gds(str(gds), unit=1e-6)
-    cell = pick_cell(lib, cell_name)
+    sub-cells placed directly in the chosen cell (name + bounding box).
+    With a bbox only what touches it is collected, and the rest of the chip is not flattened."""
+    layout = gds if isinstance(gds, Layout) else Layout(gds, tick)
+    cell = pick_cell(layout.lib, cell_name)
+    if bbox is not None:
+        return cell.name, *layout.collect(cell.name, bbox, depth, tick)
+    tick("Collecting shapes")
     groups: dict[tuple[int, int], list[np.ndarray]] = {}
     for poly in cell.get_polygons(depth=depth):
         groups.setdefault((poly.layer, poly.datatype), []).append(np.asarray(poly.points))
@@ -359,16 +403,62 @@ def merge_and_crop(polys: list[np.ndarray], bbox) -> list[np.ndarray]:
     if bbox is not None:
         (x0, y0, x1, y1) = bbox
         merged = gdstk.boolean(merged, gdstk.rectangle((x0, y0), (x1, y1)), "and", precision=GRID)
-    return sort_polys([canonical(p.points) for p in merged])
+    return tidy([p.points for p in merged])
 
 
-def via_bottom(stack: Stack, via: Layer, poly: np.ndarray, look: dict[str, "_Lookup"]) -> float:
-    """Via starts on top of the first 'land_on' layer that is under its centre."""
-    c = poly.mean(axis=0)
+def via_bottoms(stack: Stack, via: Layer, polys: list[np.ndarray], look: dict[str, "_Lookup"]) -> np.ndarray:
+    """Each via starts on top of the first 'land_on' layer that is under its centre."""
+    n = np.array([len(p) for p in polys])
+    mid = np.add.reduceat(np.concatenate(polys), np.concatenate([[0], np.cumsum(n)[:-1]])) / n[:, None]
+    z = np.full(len(polys), stack.top(via.land_on[-1]))
+    left = np.arange(len(polys))
     for name in via.land_on:
-        if name in look and look[name].find(c) is not None:
-            return stack.top(name)
-    return stack.top(via.land_on[-1])
+        if name in look and len(left):
+            hit = owners(look[name], mid[left]) >= 0
+            z[left[hit]] = stack.top(name)
+            left = left[~hit]
+    return z
+
+
+def solids(polys: list[np.ndarray], z0: np.ndarray, z1: np.ndarray, tick=no_tick):
+    """extrude() for a whole layer: (vertices, faces, outline edges, vertices per solid).
+    Rectangles all have the same faces, so they are filled in together."""
+    n = np.array([len(p) for p in polys])
+    q = np.array([p for p in polys if len(p) == 4]).reshape(-1, 4, 2)
+    box = np.zeros(len(polys), bool)
+    box[n == 4] = ((q[:, 0, 1] == q[:, 1, 1]) & (q[:, 1, 0] == q[:, 2, 0])
+                   & (q[:, 2, 1] == q[:, 3, 1]) & (q[:, 3, 0] == q[:, 0, 0]))
+    other = {}
+    for k, i in enumerate(np.nonzero(~box)[0].tolist()):
+        if k % 1000 == 0:
+            tick(None)
+        other[i] = extrude(polys[i], 0.0, 1.0)[1]
+    nf = np.full(len(polys), 12)
+    for i, f in other.items():
+        nf[i] = len(f)
+    first = np.concatenate([[0], np.cumsum(n)[:-1]])       # first outline point of each polygon
+    owner = np.repeat(np.arange(len(polys)), n)
+    k = np.arange(n.sum()) - first[owner]                  # number of a point in its own outline
+    size, start = n[owner], 2 * first[owner]
+    low, high = start + k, start + k + size
+    v = np.empty((2 * len(k), 3))
+    v[low, :2] = v[high, :2] = np.concatenate(polys)
+    v[low, 2], v[high, 2] = z0[owner], z1[owner]
+    after = start + (k + 1) % size
+    e = np.empty((3 * len(k), 2), np.int64)
+    at = 3 * first[owner] + k
+    e[at] = np.column_stack([low, after])
+    e[at + size] = np.column_stack([high, after + size])
+    e[at + 2 * size] = np.column_stack([low, high])
+    f = np.empty((nf.sum(), 3), np.int64)
+    f0 = np.concatenate([[0], np.cumsum(nf)[:-1]])
+    b = np.nonzero(box)[0]
+    if len(b):
+        faces = extrude(polys[b[0]], 0.0, 1.0)[1]
+        f[(f0[b][:, None] + np.arange(12)).ravel()] = (faces[None] + 2 * first[b][:, None, None]).reshape(-1, 3)
+    for i, g in other.items():
+        f[f0[i]:f0[i] + nf[i]] = g + 2 * first[i]
+    return v, f, e, 2 * n
 
 
 # --------------------------------------------------------------------------- model building
@@ -416,7 +506,45 @@ def region_shapes(l: Layer, shapes: dict[str, list], domain) -> list[np.ndarray]
         cut = gdstk.offset(cut, grow, join="miter", use_union=True, precision=GRID)
     if cut and cur:
         cur = gdstk.boolean(cur, cut, "not", precision=GRID)
-    return sort_polys([canonical(q.points if hasattr(q, "points") else q) for q in cur])
+    return tidy([q.points if hasattr(q, "points") else q for q in cur])
+
+
+def owners(look: "_Lookup | None", pts: np.ndarray) -> np.ndarray:
+    """look.find() for many points at once; -1 where there is no shape."""
+    import gdstk
+    best = np.full(len(pts), -1, np.int64)
+    if look is None or not look.polys or not len(pts):
+        return best
+    # every (point, shape) pair that shares a square of the grid, then only those inside the box
+    squares = (pts // look.step).astype(np.int64).tolist()
+    near = [look.bins.get((c, r), ()) for c, r in squares]
+    who = np.repeat(np.arange(len(pts)), [len(n) for n in near])
+    cand = np.fromiter((i for n in near for i in n), np.int64, len(who))
+    parts = [(who, cand)]
+    for i in look.wide:
+        parts.append((np.arange(len(pts)), np.full(len(pts), i, np.int64)))
+    x, y = pts[:, 0], pts[:, 1]
+    hits = []
+    for w, c in parts:
+        b = look.box[c]
+        ok = (b[:, 0] <= x[w]) & (x[w] <= b[:, 2]) & (b[:, 1] <= y[w]) & (y[w] <= b[:, 3])
+        w, c, b = w[ok], c[ok], b[ok]
+        sure = look.isrect[c] & (b[:, 0] < x[w]) & (x[w] < b[:, 2]) & (b[:, 1] < y[w]) & (y[w] < b[:, 3])
+        hits.append((w[sure], c[sure]))
+        w, c = w[~sure], c[~sure]
+        order = np.argsort(c, kind="stable")       # ask gdstk once per shape, with all its points
+        w, c = w[order], c[order]
+        cuts = np.nonzero(np.diff(c))[0] + 1
+        for ws, i in zip(np.split(w, cuts), c[np.concatenate([[0], cuts])].tolist() if len(c) else []):
+            yes = np.array(gdstk.inside(pts[ws], [look.polys[i]]), bool)
+            hits.append((ws[yes], np.full(int(yes.sum()), i, np.int64)))
+    w, c = np.concatenate([h[0] for h in hits]), np.concatenate([h[1] for h in hits])
+    order = np.lexsort((c, w))                     # lowest number first, like find()
+    w, c = w[order], c[order]
+    first = np.ones(len(w), bool)
+    first[1:] = w[1:] != w[:-1]
+    best[w[first]] = c[first]
+    return best
 
 
 CONDUCTING = ("metal", "poly", "diffusion", "via")
@@ -427,15 +555,19 @@ class _Lookup:
     squares, so a search looks at the few shapes near the point, not at all of them."""
     def __init__(self, polys):
         self.polys = polys
-        self.bb = [(*q.min(0).tolist(), *q.max(0).tolist()) for q in polys]
-        self.rect = [len(q) == 4 and all((q[k] == q[k - 1]).any() for k in range(4)) for q in polys]
+        self.box = bounds(polys)
+        self.bb = self.box.tolist()
+        self.isrect = np.zeros(len(polys), bool)
+        four = [i for i, q in enumerate(polys) if len(q) == 4]
+        if four:
+            self.isrect[four] = is_box(np.array([polys[i] for i in four]))
+        self.rect = self.isrect.tolist()
         self.wide, self.bins, self.step = [], {}, 1.0      # wide: shapes that cover many squares
         if not polys:
             return
         b = np.array(self.bb)
         self.step = max(float((b[:, 2:].max(0) - b[:, :2].min(0)).max()) / math.ceil(math.sqrt(len(polys))), 1e-3)
-        for i, (x0, y0, x1, y1) in enumerate(self.bb):
-            c0, r0, c1, r1 = (int(v // self.step) for v in (x0, y0, x1, y1))
+        for i, (c0, r0, c1, r1) in enumerate((b // self.step).astype(np.int64).tolist()):
             if (c1 - c0 + 1) * (r1 - r0 + 1) > 64:
                 self.wide.append(i)
                 continue
@@ -458,7 +590,7 @@ class _Lookup:
         return None
 
 
-def extract_nets(stack: Stack, shapes: dict[str, list], labels) -> tuple[dict, dict, list, int]:
+def extract_nets(stack: Stack, shapes: dict[str, list], labels, tick=no_tick) -> tuple[dict, dict, list, int]:
     """Connectivity from geometry alone (no LVS): every merged shape of a conducting
     layer is one piece; a layer with cut_by is split there (OD minus PO = source/drain
     pieces, OD and PO = channel, no net); a via joins the piece under its centre on
@@ -472,10 +604,11 @@ def extract_nets(stack: Stack, shapes: dict[str, list], labels) -> tuple[dict, d
         polys = shapes[l.name]
         cutters = [q for c in l.cut_by for q in shapes.get(c, [])]
         if cutters:
-            pieces[l.name] = sort_polys([canonical(q.points) for q in gdstk.boolean(polys, cutters, "not", precision=GRID)])
-            channel[l.name] = sort_polys([canonical(q.points) for q in gdstk.boolean(polys, cutters, "and", precision=GRID)])
+            pieces[l.name] = tidy([q.points for q in gdstk.boolean(polys, cutters, "not", precision=GRID)])
+            channel[l.name] = tidy([q.points for q in gdstk.boolean(polys, cutters, "and", precision=GRID)])
         else:
             pieces[l.name] = polys
+    tick("Finding nets")
     look = {name: _Lookup(ps) for name, ps in pieces.items()}
     parent: dict[tuple, tuple] = {}
 
@@ -496,14 +629,22 @@ def extract_nets(stack: Stack, shapes: dict[str, list], labels) -> tuple[dict, d
             root((rank[l.name], i))
         if not l.is_via:
             continue
-        for i, q in enumerate(pieces[l.name]):
-            c = ((q[:, 0].min() + q[:, 0].max()) / 2, (q[:, 1].min() + q[:, 1].max()) / 2)
-            if l.to in look and (j := look[l.to].find(c)) is not None:
+        tick(f"Finding nets, {l.name}")
+        b = look[l.name].box
+        mid = (b[:, :2] + b[:, 2:]) / 2
+        up = owners(look.get(l.to), mid).tolist()
+        on, below = [None] * len(mid), np.arange(len(mid))     # the first layer it lands on, and the piece
+        for name in l.land_on:
+            if name in look and len(below):
+                j = owners(look[name], mid[below])
+                for i, k in zip(below[j >= 0].tolist(), j[j >= 0].tolist()):
+                    on[i] = (rank[name], k)
+                below = below[j < 0]
+        for i, (j, a) in enumerate(zip(up, on)):
+            if j >= 0:
                 union((rank[l.name], i), (rank[l.to], j))
-            for name in l.land_on:
-                if name in look and (j := look[name].find(c)) is not None:
-                    union((rank[l.name], i), (rank[name], j))
-                    break
+            if a is not None:
+                union((rank[l.name], i), a)
     groups: dict[tuple, list] = {}
     for a in sorted(parent):
         groups.setdefault(root(a), []).append(a)
@@ -512,12 +653,15 @@ def extract_nets(stack: Stack, shapes: dict[str, list], labels) -> tuple[dict, d
     names = [{"top": set(), "pins": set()} for _ in roots]
     by_label = {lt: l.name for l in order for lt in l.label_layers}
     unmatched = 0
-    for text, lt, pt, inst in labels:
-        lname = by_label.get(lt)
-        if lname is None:
-            continue
-        j = look[lname].find(pt)
-        if j is None:
+    tick("Naming nets")
+    known = [lb for lb in labels if lb[1] in by_label]
+    owner = np.full(len(known), -1, np.int64)
+    for lname in set(by_label.values()):
+        mine = [i for i, lb in enumerate(known) if by_label[lb[1]] == lname]
+        owner[mine] = owners(look[lname], np.array([known[i][2] for i in mine], float).reshape(-1, 2))
+    for (text, lt, _, inst), j in zip(known, owner.tolist()):
+        lname = by_label[lt]
+        if j < 0:
             unmatched += 1
             continue
         n = net_of_root[root((rank[lname], j))]
@@ -543,12 +687,20 @@ def extract_nets(stack: Stack, shapes: dict[str, list], labels) -> tuple[dict, d
     return render, pnet, nets, unmatched
 
 
-def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
+def edges(polys: list[np.ndarray], bbox) -> list[bool]:
+    """Which shapes reach the edge of the window? Those may go on outside it."""
+    b, t = bounds(polys), GRID * 1.01
+    return ((b[:, 0] <= bbox[0] + t) | (b[:, 1] <= bbox[1] + t) | (b[:, 2] >= bbox[2] - t) | (b[:, 3] >= bbox[3] - t)).tolist()
+
+
+def build_model(gds: Path | Layout, stack: Stack, cell=None, depth=None, bbox=None,
                 only: set[str] | None = None, z_scale: float = 1.0,
                 show: set[str] = frozenset(), hide: set[str] = frozenset(),
                 cell_skip: str | None = DEFAULT_CELL_SKIP, cells: bool = True,
-                nets: bool = True) -> Model:
-    cell_name, groups, nlabels, inst, labels = read_layers(gds, cell, depth)
+                nets: bool = True, tick=no_tick) -> Model:
+    cell_name, groups, nlabels, inst, labels = read_layers(gds, cell, depth, bbox, tick)
+    if bbox is not None and not groups:
+        raise ValueError("this window is empty: there is no shape in it")
     subcells = group_instances(inst, bbox, cell_skip) if cells else []
     by_gds = stack.by_gds()
 
@@ -572,12 +724,18 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
         else:
             unknown[f"{key[0]};{key[1]}"] = len(polys)
     for name in sorted(raw):
+        tick(f"Merging {name}, {len(raw[name]):,} shapes")
         shapes[name] = merge_and_crop(raw[name], bbox)    # kept even if hidden: vias may land on it
     if unknown and stack.unknown_policy == "error":
         raise SystemExit(f"unknown GDS layers (add them to the stack): {unknown}")
 
-    render, pnet, netlist, unmatched = (extract_nets(stack, shapes, labels) if nets
+    render, pnet, netlist, unmatched = (extract_nets(stack, shapes, labels, tick) if nets
                                         else ({}, {}, [], 0))
+
+    if bbox is not None:                 # a net that reaches the window edge may go on outside it
+        for name, polys in render.items():
+            for n in {n for n, e in zip(pnet[name], edges(polys, bbox)) if e and n >= 0}:
+                netlist[n]["cut"] = True
 
     # area used by region layers: the crop window, or everything in the cell plus a margin
     if bbox is not None:
@@ -602,28 +760,21 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
         if not polys or l.name in skipped:
             continue
         pn_all = pnet.get(l.name, [-1] * len(polys))
-        vs, fs, es, off, pn, pc = [], [], [], 0, [], []
-        zmin, zmax = math.inf, -math.inf
-        for p, net in zip(polys, pn_all):
-            if l.is_via:
-                z0, z1 = via_bottom(stack, l, p, under), stack.bottom(l.to)
-            elif l.auto_top:   # e.g. oxide: from its z up to the highest layer drawn so far
-                z0 = l.z
-                z1 = max([mm.z_range[1] for mm in meshes if not mm.layer.is_region] or [l.z])
-            else:
-                z0, z1 = l.z, l.z + l.thickness
-            if z1 <= z0:
-                continue
-            v, f = extrude(p, z0 * z_scale, z1 * z_scale)
-            n = len(p); i = np.arange(n); j = (i + 1) % n
-            es.append(np.vstack([np.column_stack([i, j]), np.column_stack([i + n, j + n]),
-                                 np.column_stack([i, i + n])]) + off)
-            vs.append(v); fs.append(f + off); off += len(v)
-            pn.append(net); pc.append(len(v))
-            zmin, zmax = min(zmin, z0), max(zmax, z1)
-        if vs:
-            meshes.append(LayerMesh(l, np.round(np.vstack(vs), 6), np.vstack(fs),
-                                    len(polys), (zmin, zmax), polys, np.vstack(es), pn, pc))
+        tick(f"Building {l.name} in 3D")
+        if l.is_via:
+            z0, z1 = via_bottoms(stack, l, polys, under), stack.bottom(l.to)
+        elif l.auto_top:       # e.g. oxide: from its z up to the highest layer drawn so far
+            z0, z1 = l.z, max([mm.z_range[1] for mm in meshes if not mm.layer.is_region] or [l.z])
+        else:
+            z0, z1 = l.z, l.z + l.thickness
+        z0, z1 = np.broadcast_to(z0, len(polys)), np.broadcast_to(z1, len(polys))
+        good = z1 > z0
+        if good.any():
+            use = polys if good.all() else [p for p, g in zip(polys, good) if g]
+            z0, z1 = z0[good], z1[good]
+            v, f, e, pc = solids(use, z0 * z_scale, z1 * z_scale, tick)
+            meshes.append(LayerMesh(l, np.round(v, 6), f, len(polys), (float(z0.min()), float(z1.max())), polys, e,
+                                    [n for n, g in zip(pn_all, good) if g], pc.tolist()))
     meshes.sort(key=lambda mm: (layer_z(stack, mm.layer)[0], mm.layer.name))
     drawn_out = {m.layer.name: {"gds": gds_str(m.layer),
                                 "polygons_in": drawn[m.layer.name],
@@ -632,7 +783,7 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
                                 "triangles": int(len(m.faces))} for m in meshes}
     allv = np.vstack([m.vertices for m in meshes]) if meshes else np.zeros((0, 3))
     report = {
-        "gds": str(gds), "cell": cell_name, "stack": stack.name,
+        "gds": str(gds.path if isinstance(gds, Layout) else gds), "cell": cell_name, "stack": stack.name,
         "options": {"depth": depth, "bbox_um": bbox, "layers": sorted(only) if only else None,
                     "z_scale": z_scale, "show": sorted(show), "hide": sorted(hide)},
         "bbox_um": None if not len(allv) else [round(float(x), 4) for x in
@@ -644,6 +795,8 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
         "nets": {"count": len(netlist), "labels_not_on_a_shape": unmatched,
                  "named": {n["name"]: n["aliases"] for n in netlist if n["named"]}},
     }
+    if bbox is not None:
+        report["nets"]["cut_by_window"] = sum(1 for n in netlist if n.get("cut"))
     # top-level text on a layer's label_layers: shown as tags in the viewer
     lab_layer = {lt: l for l in stack.layers for lt in l.label_layers}
     pins = sorted({(t, round(float(x), 4), round(float(y), 4), round(layer_z(stack, lab_layer[lt])[1] * z_scale, 4),
@@ -652,7 +805,7 @@ def build_model(gds: Path, stack: Stack, cell=None, depth=None, bbox=None,
                    if inst is None and lt in lab_layer
                    and (bbox is None or (bbox[0] <= x <= bbox[2] and bbox[1] <= y <= bbox[3]))})
     return Model(cell_name, meshes, report, subcells, netlist, [list(q) for q in pins],
-                 {"shapes": shapes, "pieces": render, "nets": pnet})
+                 {"shapes": shapes, "pieces": render, "nets": pnet, "bbox": bbox})
 
 
 def gds_str(l: Layer) -> str:
@@ -731,7 +884,7 @@ def write_html(model: Model, out: Path) -> list[Path]:
     allv = np.vstack([m.vertices for m in model.meshes])
     data = {"cell": model.cell, "stack": model.report.get("stack", ""),
             "ztop": round(float(allv[:, 2].max()), 4), "cells": model.cells,
-            "nets": [[n["name"], n["aliases"]] for n in model.nets], "pins": model.pins, "layers": [{
+            "nets": [[n["name"], n["aliases"], *([1] if n.get("cut") else [])] for n in model.nets], "pins": model.pins, "layers": [{
         "name": m.layer.name, "gds": gds_str(m.layer), "kind": m.layer.kind, "auto": m.layer.auto_top,
         "color": m.layer.color, "opacity": m.layer.opacity, "z0": m.z_range[0],
         "v": b64i(m.vertices / 1e-4), "f": b64i(m.faces), "e": b64i(m.edges),      # v in 0.1 nm steps
@@ -848,8 +1001,12 @@ def main(argv=None) -> int:
             a.bbox = []
         if len(a.bbox) != 4 or a.bbox[2] <= a.bbox[0] or a.bbox[3] <= a.bbox[1]:
             raise SystemExit("--bbox: give X0 Y0 X1 Y1 in um with X1 > X0 and Y1 > Y0")
+    try:
+        layout = Layout(a.gds)
+    except (ValueError, OSError, RuntimeError) as e:
+        raise SystemExit(f"cannot open {a.gds}: {e}") from None
     if a.stack is None:
-        a.stack, known, used = auto_stack(a.gds)
+        a.stack, known, used = auto_stack(layout)
         print(f"stack  {a.stack.name} (picked: knows {known} of the {used} layers in the GDS; use --stack to choose)")
     stack = load_stack(a.stack)
     only = None
@@ -863,8 +1020,17 @@ def main(argv=None) -> int:
     hide = {x.strip() for x in a.hide.split(",") if x.strip()}
     if (show | hide) - names:
         raise SystemExit(f"--show/--hide: not in stack: {sorted((show | hide) - names)}")
-    model = build_model(a.gds, stack, a.cell, a.depth, a.bbox, only, a.z_scale, show, hide,
-                        a.cells_skip or None, not a.no_cells, not a.no_nets)
+    cell = pick_cell(layout.lib, a.cell).name
+    count = layout.count(cell, a.bbox) if a.bbox else layout.total(cell)
+    limit = shape_limit()
+    if a.depth is None and count > limit:
+        raise SystemExit(f"{count:,} shapes are too many to build in 3D (the limit here is {limit:,}). "
+                         "Give a smaller window: --bbox X0 Y0 X1 Y1")
+    try:
+        model = build_model(layout, stack, cell, a.depth, a.bbox, only, a.z_scale, show, hide,
+                            a.cells_skip or None, not a.no_cells, not a.no_nets)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
     if not model.meshes:
         raise SystemExit("nothing to draw (check --layers / --bbox / the stack)")
     out = a.out or (HERE / "out" / model.cell)

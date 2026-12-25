@@ -19,7 +19,7 @@ stackview-studio = "studio:main"
 itf2stack = "itf2stack:main"
 
 [tool.setuptools]
-py-modules = ["stackview", "itf2stack", "analysis", "devicelab", "studio"]
+py-modules = ["stackview", "window", "itf2stack", "analysis", "devicelab", "studio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

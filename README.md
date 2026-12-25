@@ -28,6 +28,7 @@ Then click an example, or drop your own `.gds` file on the window. The full guid
 
 | Tool | What you get |
 |---|---|
+| **Big chips** | a flat map of the whole chip; click a place and only that window is built in 3D |
 | **3D view** | click a shape to light up its whole net; hide layers, pull them apart, cut the model |
 | **Cross-section** | click two points and see the side view along that line |
 | **Build up** | the layers appear one by one, from the substrate up |
@@ -144,7 +145,28 @@ Measured on an Intel Mac laptop, with a layout at 0.07 mm by 0.04 mm as the larg
 | small block | 22 thousand | 0.5 s | 53 frames/s |
 | the same block, 25 times | 557 thousand | 12 s | 52 frames/s |
 
-The test setup itself could not show more than 59 frames per second. A full chip is too big: open one cell of it instead.
+The test setup itself could not show more than 59 frames per second.
+
+**A full chip** opens as a flat map. Click a place, and only that window is built in 3D: **[live demo](https://hazem-yasser.github.io/stackview/docs/demo/big_chip/)**.
+
+![The map of a generated chip in the app](docs/demo/big_chip/map.jpg)
+
+Measured on the same laptop (16 GB of memory) with this generated chip: 1.5 by 1.5 mm, 312,242 standard cells, 18 million shapes.
+
+| Step | Shapes | Time | Memory of the app's engine |
+|---|---|---|---|
+| map of the whole chip | 18 million, counted but not flattened | 2.4 s | 0.4 GB |
+| 50 µm window | 22,322 | 1.7 s | 0.4 GB |
+| 100 µm window | 87,204 | 6.4 s | 1.0 GB |
+| 200 µm window | 353,222 | 29 s | 1.6 GB |
+
+The time is the engine's. The browser needs a few seconds more to draw a big window, and its own memory. Showing a whole chip in 3D at once is not possible yet.
+
+The chip is made of the open cells in this repository, with random placement and wiring. It is not a working circuit. Build it yourself, then open the file in the app:
+
+```bash
+python3 examples/big_chip/make_big_chip.py out/big_chip.gds
+```
 
 ## Tested on
 
@@ -156,4 +178,4 @@ Run the tests with `python3 -m pytest -q`. How it works inside, and its limits, 
 
 ## License
 
-MIT (see [LICENSE](LICENSE)). The SKY130 cells in `examples/sky130/` are Apache-2.0 (see its NOTICE.md).
+MIT (see [LICENSE](LICENSE)). The SKY130 cells in `examples/sky130/`, also used in the big-chip demo, are Apache-2.0 (see its NOTICE.md).

@@ -188,9 +188,9 @@ $('netcount').textContent = NETS.length ? `(${NETS.length}, ${NETS.filter((_,i)=
 if (!NETS.length) $('netsec').style.display='none';
 const shortPath = t => PFX ? t.split(PFX).join('') : t;
 function listNets(){ const q=$('netq').value.trim().toLowerCase(), all=$('allnets').checked, box=$('netlist'); box.innerHTML='';
-  NETS.forEach(([name,al],i)=>{ if(!all&&!isNamed(i)) return; const hay=(name+' '+al.join(' ')).toLowerCase(); if(q&&!hay.includes(q)) return;
+  NETS.forEach(([name,al,cut],i)=>{ if(!all&&!isNamed(i)) return; const hay=(name+' '+al.join(' ')).toLowerCase(); if(q&&!hay.includes(q)) return;
     const d=document.createElement('div'); d.className='net'+(i===selNet?' sel':''); d.title=[name,...al].join('\n');
-    d.textContent=shortPath(name)+(al.length?`  (+${al.length})`:''); d.onclick=()=>selectNet(i, true); box.appendChild(d); }); }
+    d.textContent=shortPath(name)+(al.length?`  (+${al.length})`:'')+(cut?'  (cut)':''); d.onclick=()=>selectNet(i, true); box.appendChild(d); }); }
 $('netq').oninput=listNets; $('allnets').onchange=listNets; $('netclr').onclick=()=>clearSel();
 listNets();
 
@@ -301,7 +301,7 @@ const fmt=x=>(+x).toFixed(3);
 function showPick(id){ const box=$('pick'); if(id<0){box.style.display='none';return;}
   const {pr,l,b,cell}=prismInfo(id), net=pr.net>=0?NETS[pr.net]:null;
   box.innerHTML=`<h4><span>${l.name} <span class="gds">${l.gds}</span></span><button id="pclose">&times;</button></h4><table>
-   <tr><td>net</td><td>${net?`<b>${shortPath(net[0])}</b>${net[1].length?`<br><span class="gds">${net[1].slice(0,6).map(shortPath).join(', ')}${net[1].length>6?' …':''}</span>`:''}`:'<span class="gds">none (channel, well or region)</span>'}</td></tr>
+   <tr><td>net</td><td>${net?`<b>${shortPath(net[0])}</b>${net[1].length?`<br><span class="gds">${net[1].slice(0,6).map(shortPath).join(', ')}${net[1].length>6?' …':''}</span>`:''}${net[2]?'<br><span style="color:#a05a00">cut by the window edge: it may go on outside</span>':''}`:'<span class="gds">none (channel, well or region)</span>'}</td></tr>
    <tr><td>sub-cell</td><td>${cell||'<span class="gds">top level</span>'}</td></tr>
    <tr><td>size x × y</td><td>${fmt(b[3]-b[0])} × ${fmt(b[4]-b[1])} µm</td></tr>
    <tr><td>at</td><td>(${fmt(b[0])}, ${fmt(b[1])}) … (${fmt(b[3])}, ${fmt(b[4])})</td></tr>
@@ -321,7 +321,7 @@ function selectNet(n, fromList){ selNet=n; if(fromList) selPrism=-1;
   if(fromList){ const box=$('pick'); const net=NETS[n]; const nshapes=PRISMS.filter(p=>p.net===n), layers=[...new Set(nshapes.map(p=>L[p.li].name))];
     box.innerHTML=`<h4><span>net <b>${shortPath(net[0])}</b></span><button id="pclose">&times;</button></h4><table>
      <tr><td>shapes</td><td>${nshapes.length}</td></tr><tr><td>layers</td><td>${layers.join(', ')}</td></tr>
-     ${net[1].length?`<tr><td>also</td><td class="gds">${net[1].map(shortPath).join(', ')}</td></tr>`:''}</table>`; box.style.display='block'; $('pclose').onclick=()=>clearSel(); }
+     ${net[2]?`<tr><td>edge</td><td style="color:#a05a00">cut by the window edge: it may go on outside</td></tr>`:''}${net[1].length?`<tr><td>also</td><td class="gds">${net[1].map(shortPath).join(', ')}</td></tr>`:''}</table>`; box.style.display='block'; $('pclose').onclick=()=>clearSel(); }
   listNets(); draw(); tellParent(n); }
 function clearSel(){ selNet=-1; selPrism=-1; ruler=[]; $('pick').style.display='none'; listNets(); draw(); tellParent(-1); }
 

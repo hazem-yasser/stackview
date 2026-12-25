@@ -31,6 +31,9 @@
     {"name": "OXIDE",     "kind": "region", "region": {"base": "bbox"}, "z": 0.0, "thickness": "auto", "color": "#a9c8e8", "opacity": 0.12, "render": false}
   ],
   "ignore": [
+    {"gds": [125, 44], "name": "lvtn",       "reason": "low-Vt implant (mask only)"},
+    {"gds": [81, 14],  "name": "areaid.lowTapDensity", "reason": "area marker"},
+    {"gds": [81, 23],  "name": "areaid.diode", "reason": "diode area marker"},
     {"gds": [93, 44],  "name": "nsdm",       "reason": "N+ implant (mask only)"},
     {"gds": [94, 20],  "name": "psdm",       "reason": "P+ implant (mask only)"},
     {"gds": [95, 20],  "name": "npc",        "reason": "nitride poly cut (mask only)"},
